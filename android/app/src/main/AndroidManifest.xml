@@ -35,7 +35,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data
-                    android:scheme="schoolheadoffice"
+                    android:scheme="com.schoolheadofficemobile.auth0"
                     android:host="dev-t0o26rre86m7t8lo.us.auth0.com"
                     android:pathPrefix="/android/com.schoolheadofficemobile/callback" />
             </intent-filter>
@@ -54,7 +54,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data
-                    android:scheme="schoolheadoffice"
+                    android:scheme="com.schoolheadofficemobile.auth0"
                     android:host="dev-t0o26rre86m7t8lo.us.auth0.com"
                     android:pathPrefix="/android/com.schoolheadofficemobile/callback" />
             </intent-filter>

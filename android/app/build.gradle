@@ -29,7 +29,7 @@ android {
 
         // 👇 ADD THIS for Auth0 integration
         manifestPlaceholders = [
-            auth0Scheme: "schoolheadoffice",
+            auth0Scheme: "schoolheadofficemobile",
             auth0Domain: "dev-t0o26rre86m7t8lo.us.auth0.com"
         ]
     }
