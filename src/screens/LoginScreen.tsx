@@ -1,12 +1,13 @@
 // src/screens/LoginScreen.tsx
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Image, Alert } from 'react-native';
-import { colors } from '../theme/colors';
-import ToggleSelector from '../components/ToggleSelector';
-import AuthButton from '../components/AuthButton';
+import { View, StyleSheet, Alert, Image, Text } from 'react-native';
 import { auth0 } from '../../auth/auth0';
 import { useAuth } from '../../auth/AuthContext';
 import { gql, useMutation } from '@apollo/client';
+import { colors } from '../theme/colors';
+import PrimaryToggleSelector from '../components/PrimaryToggleSelector';
+import ToggleSelector from '../components/ToggleSelector';
+import AuthButton from '../components/AuthButton';
 
 const CREATE_OR_UPDATE_USER = gql`
   mutation CreateOrUpdateUser($email: String!, $name: String!, $auth0Id: String!) {
@@ -20,7 +21,8 @@ const CREATE_OR_UPDATE_USER = gql`
 
 export default function LoginScreen() {
   const { setAccessToken } = useAuth();
-  const [selectedMode, setSelectedMode] = useState<'personal' | 'business'>('personal');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [userType, setUserType] = useState<'personal' | 'business'>('personal');
   const [createOrUpdateUser] = useMutation(CREATE_OR_UPDATE_USER);
 
   const handleLogin = async () => {
@@ -47,17 +49,19 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <Image
-        source={require('../assets/logo.png')} // Replace with your SchoolHeadOffice logo
-        style={styles.logo}
-        resizeMode="contain"
-      />
-      <Text style={styles.title}>Login to SchoolHeadOffice</Text>
+      <Image source={require('../assets/logo.png')} style={styles.logo} resizeMode="contain" />
 
-      <ToggleSelector selected={selectedMode} onChange={setSelectedMode} />
+      <PrimaryToggleSelector selected={authMode} onChange={setAuthMode} />
+      <ToggleSelector selected={userType} onChange={setUserType} />
+
+      <Text style={styles.welcomeText}>
+        {authMode === 'signin'
+          ? `Sign in as ${userType === 'personal' ? 'Personal' : 'Business'} User`
+          : `Sign up to SchoolHeadOffice`}
+      </Text>
 
       <AuthButton
-        title={`Continue as ${selectedMode === 'personal' ? 'Personal' : 'Business'} User`}
+        text={authMode === 'signin' ? 'Continue' : 'Create Account'}
         onPress={handleLogin}
       />
     </View>
@@ -75,12 +79,13 @@ const styles = StyleSheet.create({
   logo: {
     width: 120,
     height: 120,
-    marginBottom: 24,
+    marginBottom: 16,
   },
-  title: {
-    fontSize: 20,
+  welcomeText: {
+    fontSize: 16,
     color: colors.primary,
-    marginBottom: 24,
+    marginVertical: 16,
     textAlign: 'center',
+    fontWeight: '500',
   },
 });
