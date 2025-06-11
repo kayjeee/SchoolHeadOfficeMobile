@@ -30,10 +30,8 @@
             <!-- Deep linking intent-filter for Auth0 login redirect -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data
                     android:scheme="com.schoolheadofficemobile.auth0"
                     android:host="dev-t0o26rre86m7t8lo.us.auth0.com"
@@ -41,7 +39,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Required by Auth0 to handle browser-based login redirects -->
+        <!-- Auth0 RedirectActivity to handle browser-based login redirects -->
         <activity
             android:name="com.auth0.android.provider.RedirectActivity"
             android:launchMode="singleTask"
@@ -49,10 +47,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
-
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-
                 <data
                     android:scheme="com.schoolheadofficemobile.auth0"
                     android:host="dev-t0o26rre86m7t8lo.us.auth0.com"

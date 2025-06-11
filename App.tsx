@@ -1,15 +1,14 @@
-// App.tsx
 import React from 'react';
 import { ApolloProvider } from '@apollo/client';
-import LoginScreen from './src/screens/LoginScreen';
 import { AuthProvider } from './auth/AuthContext';
-import  apolloClient  from './apollo/client'; // We'll modify this
+import apolloClient from './apollo/client';
+import AppNavigation from './src/navigation/AppNavigation';
 
 export default function App() {
   return (
     <ApolloProvider client={apolloClient}>
       <AuthProvider>
-        <LoginScreen />
+        <AppNavigation /> {/* This should be your only top-level component */}
       </AuthProvider>
     </ApolloProvider>
   );

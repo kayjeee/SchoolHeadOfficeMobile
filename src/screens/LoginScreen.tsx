@@ -1,6 +1,5 @@
-// src/screens/LoginScreen.tsx
 import React, { useState } from 'react';
-import { View, StyleSheet, Alert, Image, Text } from 'react-native';
+import { View, StyleSheet, Alert, Image, Text, ActivityIndicator } from 'react-native';
 import { auth0 } from '../../auth/auth0';
 import { useAuth } from '../../auth/AuthContext';
 import { gql, useMutation } from '@apollo/client';
@@ -24,13 +23,23 @@ export default function LoginScreen() {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [userType, setUserType] = useState<'personal' | 'business'>('personal');
   const [createOrUpdateUser] = useMutation(CREATE_OR_UPDATE_USER);
+  const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
+    setLoading(true);
     try {
-      const credentials = await auth0.webAuth.authorize({ scope: 'openid profile email' });
+      const credentials = await auth0.webAuth.authorize({
+        scope: 'openid profile email',
+        redirectUrl: 'com.schoolheadofficemobile.auth0://dev-t0o26rre86m7t8lo.us.auth0.com/android/com.schoolheadofficemobile/callback',
+      });
+
       const userInfo = await auth0.auth.userInfo({ token: credentials.accessToken });
 
-      setAccessToken(credentials.accessToken);
+      if (!userInfo.email || !userInfo.sub) {
+        throw new Error('Missing user information from Auth0.');
+      }
+
+      setAccessToken(credentials.accessToken); // This triggers navigation change
 
       await createOrUpdateUser({
         variables: {
@@ -44,6 +53,8 @@ export default function LoginScreen() {
     } catch (error) {
       console.error('Login failed:', error);
       Alert.alert('Login failed', error.message || 'Something went wrong.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -60,10 +71,14 @@ export default function LoginScreen() {
           : `Sign up to SchoolHeadOffice`}
       </Text>
 
-      <AuthButton
-        text={authMode === 'signin' ? 'Continue' : 'Create Account'}
-        onPress={handleLogin}
-      />
+      {loading ? (
+        <ActivityIndicator size="large" color={colors.primary} />
+      ) : (
+        <AuthButton
+          text={authMode === 'signin' ? 'Continue' : 'Create Account'}
+          onPress={handleLogin}
+        />
+      )}
     </View>
   );
 }
