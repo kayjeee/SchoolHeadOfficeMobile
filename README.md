@@ -1,5 +1,80 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# School Head Office Mobile Application
 
+**Version:** 2.0.0  
+**Author:** Kagiso  
+**Last Updated:** 2025-06-13  
+**Compliance:** NASA Software Documentation Standard (NASA-STD-2100-91)
+
+---
+
+## Table of Contents
+
+1. [Overview](#overview)  
+2. [Scope and Purpose](#scope-and-purpose)  
+3. [Architecture](#architecture)  
+4. [Installation & Setup](#installation--setup)  
+5. [Project Structure](#project-structure)  
+6. [Key Features](#key-features)  
+7. [Component & Service Documentation](#component--service-documentation)  
+8. [Navigation System](#navigation-system)  
+9. [Type Definitions](#type-definitions)  
+10. [Usage Examples](#usage-examples)  
+11. [Development Guidelines](#development-guidelines)  
+12. [Testing](#testing)  
+13. [Deployment](#deployment)  
+14. [Contributing](#contributing)  
+15. [License](#license)  
+
+---
+
+## Overview
+
+School Head Office Mobile is a cross-platform React Native CRM application designed to connect schools, administrators, parents, and students through a unified, secure platform. The codebase is architected and documented to meet NASA’s software engineering and documentation standards, ensuring maintainability, traceability, and clarity throughout the software lifecycle.
+
+---
+
+## Scope and Purpose
+
+This documentation describes the School Head Office Mobile application, its architecture, installation, usage, and maintenance procedures. It is intended to provide a clear, standardized reference for developers, maintainers, and auditors, in alignment with NASA-STD-2100-91 guidelines[2].
+
+---
+
+## Architecture
+
+The application follows a layered, modular architecture with strict separation of concerns:
+
+- **Modularity:** Each component, service, and utility has a single, well-defined responsibility.
+- **Type Safety:** Full TypeScript integration for compile-time error detection.
+- **Reusability:** Shared components and services are abstracted for use across the app.
+- **Scalability:** Supports horizontal and vertical scaling through modular design and efficient state management.
+- **Maintainability:** Consistent coding standards, clear naming conventions, and comprehensive documentation.
+
+**Technology Stack:**
+
+- React Native
+- TypeScript
+- React Navigation v6
+- Auth0 (authentication)
+- Apollo GraphQL (data/state management)
+- MongoDB (backend)
+- React Native Vector Icons
+- Expo (development/build tooling)
+
+---
+
+## Installation & Setup
+
+### Prerequisites
+
+- Node.js (LTS)
+- npm or yarn
+- React Native CLI
+- Android Studio/Xcode (for device/simulator)
+- [Set up your environment](https://reactnative.dev/docs/environment-setup)
+
+### Steps
+
+**1. Clone the repository:**
 # Getting Started
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
@@ -74,25 +149,126 @@ When you want to forcefully reload, for example to reset the state of your app, 
 - **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
 - **iOS**: Press <kbd>R</kbd> in iOS Simulator.
 
-## Congratulations! :tada:
+** Congratulations! :tada:
 
 You've successfully run and modified your React Native App. :partying_face:
+---
+## Project Structure
+schoolheadofficemobile/
+src/
+├── components/
+│   ├── AuthButton.tsx
+│   ├── ...
+├── navigation/
+│   ├── AppNavigator.tsx     # NEW: Root navigator, decides between Auth/Main flows
+│   ├── AuthNavigator.tsx    # NEW: Stack for login screens
+│   ├── MainNavigator.tsx    # NEW: Conditional router for authenticated users
+│   ├── AdminNavigator.tsx   # NEW: Tab navigator for Admin role
+│   ├── ParentNavigator.tsx  # NEW: Tab navigator for Parent role
+│   ├── index.ts             # NEW: Exports for easy imports
+│   └── README.md            # NEW: High-level documentation
+├── screens/
+│   ├── admin/               # NEW: Role-specific screens
+│   │   └── AdminDashboardScreen.tsx
+│   ├── parent/              # NEW: Role-specific screens
+│   │   └── ParentDashboardScreen.tsx
+│   ├── shared/              # NEW: Screens shared by multiple roles
+│   │   ├── HomeScreen.tsx
+│   │   └── ProfileScreen.tsx
+│   ├── auth/                # NEW: Authentication-related screens
+│   │   ├── LoginScreen.tsx
+│   │   └── CompleteProfileScreen.tsx # NEW: For users without email
+│   └── SplashScreen.tsx     # NEW: For initial loading
+├── theme/
+│   ├── colors.ts
+│   └── typography.ts
+└── types/                   # NEW: Centralized type definitions
+    ├── Navigation.ts
+    ├── User.ts
+    └── Common.ts
+---
+## Key Features
 
-### Now what?
+**Role-based Access Control:**
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+- **Administrators:** Dashboard, school management, analytics, user management, communication, multi-school support.
+- **Parents:** Child progress tracking, attendance, grades, messaging, calendar, multi-child support.
+- **Teachers:** Class management, grades, attendance, parent communication, assignments.
+- **Students:** Personal dashboard, grades, calendar, messaging.
 
-# Troubleshooting
+---
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+## Component & Service Documentation
 
-# Learn More
+- **Components:** Modular, reusable, and documented in `src/components/`.
+- **Services:** API and authentication logic in `src/api/` and `auth/`.
+- **Navigation:** Role-based routing in `src/navigation/` with extensive logging and documentation.
 
-To learn more about React Native, take a look at the following resources:
+---
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+## Navigation System
+
+- **AppNavigator:** Root navigator, switches between Auth and Main stacks.
+- **AuthNavigator:** Handles pre-auth screens (e.g., Login).
+- **MainNavigator:** Handles post-auth, role-based routing.
+- **Role Navigators:** Separate navigators for Admin, Parent, etc.
+
+See `src/navigation/README.md` for detailed navigation documentation.
+
+---
+
+## Type Definitions
+
+All types and interfaces are centralized in `src/types/` for consistency and maintainability.
+
+---
+
+## Usage Examples
+
+- See `src/screens/` for example screen implementations.
+- See `src/components/` for reusable UI components.
+
+---
+
+## Development Guidelines
+
+- Follow NASA software documentation and coding standards.
+- Use TypeScript for all new code.
+- Write clear, concise, and comprehensive JSDoc comments.
+- Ensure all new features include documentation and tests.
+
+---
+
+## Testing
+
+- Unit tests for components and services (see `__tests__/`).
+- End-to-end tests using Detox or similar.
+- Linting and type-checking as part of CI.
+
+---
+
+## Deployment
+
+- Build using Expo or React Native CLI.
+- Follow NASA and organization-specific deployment procedures.
+- Document all deployments and changes.
+
+---
+
+## Contributing
+
+- Follow the contributing guidelines in `CONTRIBUTING.md`.
+- All contributions must adhere to NASA documentation and coding standards.
+
+---
+
+## License
+
+Distributed under the MIT License. See `LICENSE` for details.
+
+---
+
+*This documentation is structured and maintained in accordance with the [NASA Software Documentation Standard (NASA-STD-2100-91)][2] and [best practices for research software README files][3]. For further information, see the [NASA Software Documentation Standard PDF][2].*
+
+[2]: https://ntrs.nasa.gov/api/citations/19980228459/downloads/19980228459.pdf  
+[3]: https://data.research.cornell.edu/data-management/sharing/readme/
