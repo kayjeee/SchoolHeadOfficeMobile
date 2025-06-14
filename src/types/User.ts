@@ -18,7 +18,7 @@ export type UserRole = 'admin' | 'parent' | 'student' | 'guest';
  * from Auth0 and our application's backend (via Apollo/MongoDB).
  */
 export interface UserProfile {
-  auth0Id: string;        // The unique subject identifier from Auth0 (user.sub)
+  auth0_id: string;        // The unique subject identifier from Auth0 (user.sub)
   name: string;           // The user's full name.
   email: string | null;   // The user's email. Can be null for social providers.
   picture?: string;       // URL to the user's profile picture.

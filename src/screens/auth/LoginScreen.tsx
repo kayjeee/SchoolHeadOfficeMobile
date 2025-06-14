@@ -18,8 +18,8 @@ import AuthButton from '../../components/AuthButton';
 
 // The GraphQL mutation to sync the user with your backend database.
 const CREATE_OR_UPDATE_USER = gql`
-  mutation CreateOrUpdateUser($email: String!, $name: String!, $auth0Id: String!) {
-    createOrUpdateUser(email: $email, name: $name, auth0Id: $auth0Id) {
+  mutation CreateOrUpdateUser($email: String!, $name: String!, $auth0_id: String!) {
+    createOrUpdateUser(email: $email, name: $name, auth0_id: $auth0Id) {
       _id
       email
       name
@@ -42,51 +42,36 @@ export default function LoginScreen() {
   /**
    * Handles the entire login process.
    */
-  const handleLoginPress = async () => {
-    setLoading(true);
-    try {
-      console.log('[LoginScreen] User pressed login. Triggering Auth0 authorize flow...');
-      
-      // 1. Use the 'auth0' instance from the context to trigger the native flow.
-      // This instance was created in AuthProvider and has the correct native context.
-      const credentials = await auth0.webAuth.authorize({
-        scope: 'openid profile email',
-        ...(Platform.OS === 'android' && {
-          redirectUrl: 'com.schoolheadofficemobile.auth0://dev-t0o26rre86m7t8lo.us.auth0.com/android/com.schoolheadofficemobile/callback',
-        })
-      });
-      
-      console.log('[LoginScreen] Auth0 flow successful. Establishing session in context...');
-      
-      // 2. Pass credentials to the context and get the normalized profile back.
-      const userProfile = await establishSession(credentials);
-
-      console.log('[LoginScreen] Session established. Syncing user with backend...');
-
-      // 3. Call the GraphQL mutation to save/update the user in your database.
-      await createOrUpdateUser({
-        variables: {
-          email: userProfile.email,
-          name: userProfile.name,
-          auth0Id: userProfile.auth0Id,
-        },
-      });
-
-      console.log('[LoginScreen] User synced with backend. Awaiting navigation change.');
-
-    } catch (error: any) {
-      console.error('[LoginScreen] Login process failed:', error);
-      if (error.code !== 'a0.session.user_cancelled') {
-        Alert.alert(
-          'Login Failed',
-          error.message || 'An unexpected error occurred during login. Please try again.'
-        );
-      }
-    } finally {
-      setLoading(false);
+  // LoginScreen.tsx - Improved error handling
+const handleLoginPress = async () => {
+  setLoading(true);
+  try {
+    const credentials = await auth0.webAuth.authorize({
+      scope: 'openid profile email',
+    });
+    
+    const userProfile = await establishSession(credentials);
+    
+    if (!userProfile) {
+      throw new Error('Session establishment failed');
     }
-  };
-
+    
+    // Optional: Only needed if you have separate user sync
+    await createOrUpdateUser({
+      variables: {
+        email: userProfile.email || '',
+        name: userProfile.name || '',
+        auth0_id: userProfile.auth0Id,
+      },
+    });
+  } catch (error: any) {
+    if (error.code !== 'a0.session.user_cancelled') {
+      Alert.alert('Login Failed', error.message);
+    }
+  } finally {
+    setLoading(false);
+  }
+};
   return (
     <View style={styles.container}>
       <Image source={require('../../assets/logo.png')} style={styles.logo} resizeMode="contain" />
