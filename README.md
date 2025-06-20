@@ -24,6 +24,7 @@
 13. [Deployment](#deployment)  
 14. [Contributing](#contributing)  
 15. [License](#license)  
+16. [Authentication Flow](#authentication-flow)
 
 ---
 
@@ -140,7 +141,7 @@ This is one way to run your app — you can also build it directly from Android 
 
 ## Step 3: Modify your app
 
-Now that you have successfully run the app, let's make changes!
+Now that you have successfully run the app, let\'s make changes!
 
 Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
 
@@ -151,7 +152,7 @@ When you want to forcefully reload, for example to reset the state of your app, 
 
 ** Congratulations! :tada:
 
-You've successfully run and modified your React Native App. :partying_face:
+You\'ve successfully run and modified your React Native App. :partying_face:
 ---
 ## Project Structure
 schoolheadofficemobile/
@@ -272,3 +273,11 @@ Distributed under the MIT License. See `LICENSE` for details.
 
 [2]: https://ntrs.nasa.gov/api/citations/19980228459/downloads/19980228459.pdf  
 [3]: https://data.research.cornell.edu/data-management/sharing/readme/
+
+## Authentication Flow
+
+The following diagram illustrates the authentication flow within the system, detailing how users are authenticated via Auth0 and how their identities are managed within the GraphQL server.
+
+![Authentication Flow Diagram](src/assets/mermaid%20diadram%20authentication%20flow.png)
+
+
