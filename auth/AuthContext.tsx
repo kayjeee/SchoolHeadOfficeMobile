@@ -35,14 +35,14 @@ import React, {
 import { useApolloClient } from '@apollo/client';
 import Auth0, { Credentials, User as Auth0User } from 'react-native-auth0';
 import { UserProfile, UserRole } from '../src/types/User'; // Assuming these types are correctly defined
-import { updateApolloClient } from '../apollo/client'; // Import the updateApolloClient function
+import { updateApolloClientToken } from '../apollo/client'; // Import the updateApolloClient function
 import { nasaLog } from './nasaLogger'; // Import NASA-style logger
 import { auth0Config } from './auth0Config'; // Import Auth0 configuration
 import {
   fetchManagementToken,
   fetchUserRoles,
   determineAppRoles,
-  getUserFromDB,
+  getUserFromDB, // Renamed from authService.getUserFromDB in your problem description
   createUserInDB,
   updateUserRolesInDB,
 } from './authService'; // Import functions from the authService layer
@@ -55,9 +55,9 @@ import {
  * This interface ensures type safety for the `value` prop of the AuthContext.Provider.
  */
 interface AuthContextType {
-  user: UserProfile | null;     // The currently logged-in user's profile, or null if not authenticated.
-  isLoading: boolean;           // Boolean indicating if an authentication-related operation is currently in progress.
-  auth0: Auth0;                 // The Auth0 SDK instance, allowing direct interaction (e.g., for login/signup UI).
+  user: UserProfile | null; // The currently logged-in user's profile, or null if not authenticated.
+  isLoading: boolean; // Boolean indicating if an authentication-related operation is currently in progress.
+  auth0: Auth0; // The Auth0 SDK instance, allowing direct interaction (e.g., for login/signup UI).
   /**
    * Initiates and manages the user session after successful Auth0 login.
    * This involves fetching/creating user data in the backend, determining roles,
@@ -67,6 +67,13 @@ interface AuthContextType {
    * UserProfile, or null if the session establishment fails.
    */
   establishSession: (credentials: Credentials) => Promise<UserProfile | null>;
+  /**
+   * Simplified session initialization for existing Auth0 users.
+   * This function focuses on loading user data from the backend and setting up the context state.
+   * @param {Auth0User} auth0User - Auth0 user object obtained from authentication.
+   * @returns {Promise<UserProfile | null>} A Promise that resolves to the UserProfile or null if initialization fails.
+   */
+  initializeSession: (auth0User: Auth0User) => Promise<UserProfile | null>; // Corrected: only type signature here
   /**
    * Handles user logout. This clears the Auth0 session and resets the local
    * authentication state, including removing the user profile and Apollo Client token.
@@ -82,7 +89,7 @@ interface AuthContextType {
  * Creates the React Context object. Consumers of this context (`useAuth` hook)
  * will receive the `AuthContextType` defined above.
  */
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // ==================================================================================
 // AUTHENTICATION PROVIDER COMPONENT
@@ -107,11 +114,92 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
 
   // Access the Apollo Client instance configured for the application.
   // This client will be passed to service functions for GraphQL operations.
-  const client = useApolloClient();
+  const apolloClient = useApolloClient();
 
   // Memoize the Auth0 SDK instance to ensure it's created only once.
   // This prevents unnecessary re-initializations on re-renders.
   const auth0 = useMemo(() => new Auth0(auth0Config), []);
+
+  /**
+   * Simplified session initialization for existing Auth0 users.
+   * This function focuses on loading user data from the backend and setting up the context state.
+   * It's designed for scenarios where you already have an Auth0User object and just need to
+   * initialize the application state without going through the full authentication flow.
+   *
+   * @param {Auth0User} auth0User - Auth0 user object obtained from authentication.
+   * @returns {Promise<UserProfile | null>} A Promise that resolves to the UserProfile or null if initialization fails.
+   */
+  const initializeSession = async (auth0User: Auth0User): Promise<UserProfile | null> => {
+    nasaLog('INFO', 'AUTH_CONTEXT', 'Session initialization process initiated', {
+      auth0_id: auth0User.sub,
+      email: auth0User.email || 'N/A',
+    });
+
+    setIsLoading(true);
+
+    try {
+      // Critical check: Ensure core Auth0 user data is available.
+      if (!auth0User || !auth0User.sub || !auth0User.email) {
+        nasaLog('ALERT', 'AUTH_CONTEXT', 'Crucial Auth0 user info (sub or email) is missing. Session initialization cannot proceed.', { auth0User });
+        throw new Error('Auth0 user data (sub or email) is incomplete, unable to initialize session.');
+      }
+
+      // Load user profile from backend database
+      nasaLog('DEBUG', 'AUTH_CONTEXT', 'Fetching user profile from backend database', {
+        auth0_id: auth0User.sub,
+      });
+
+      // Corrected call to getUserFromDB, assuming it's directly imported and not on authService object.
+      const userProfile = await getUserFromDB(auth0User.sub, apolloClient);
+
+      // Add debug logging for school_ids
+      nasaLog('DEBUG', 'AUTH_CONTEXT', 'User from DB', {
+        userId: userProfile?._id,
+        school_ids: userProfile?.school_ids,
+        school_ids_count: userProfile?.school_ids?.length || 0,
+        schools_count: userProfile?.schools?.length || 0,
+      });
+
+      if (!userProfile) {
+        nasaLog('WARN', 'AUTH_CONTEXT', 'User not found in backend database during initialization', {
+          auth0_id: auth0User.sub,
+          action: 'Returning null - user may need to complete full authentication flow'
+        });
+        return null;
+      }
+
+      // Set user in React context
+      setUser(userProfile);
+
+      nasaLog('NOTICE', 'AUTH_CONTEXT', 'User session successfully initialized and context updated.', {
+        userId: userProfile._id,
+        auth0_id: userProfile.auth0_id,
+        email: userProfile.email,
+        roles: userProfile.roles,
+        schoolsCount: userProfile.schools?.length || 0,
+        school_ids_count: userProfile.school_ids?.length || 0,
+      });
+
+      return userProfile;
+
+    } catch (error: any) {
+      nasaLog('ERROR', 'AUTH_CONTEXT', 'Session initialization failed. Review error details.', {
+        errorMessage: error.message,
+        errorName: error.name,
+        stackTrace: error.stack,
+        auth0_id: auth0User.sub,
+        action: 'Resetting user state and returning null.'
+      });
+
+      // Reset user state to null on error
+      setUser(null);
+      return null;
+    } finally {
+      // Ensure loading state is reset regardless of success or failure
+      setIsLoading(false);
+      nasaLog('DEBUG', 'AUTH_CONTEXT', 'Session initialization flow completed (finally block).');
+    }
+  };
 
   /**
    * Orchestrates the entire user session establishment process after successful Auth0 authentication.
@@ -171,7 +259,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
       // This is crucial for ensuring all subsequent backend calls are authorized.
       if (credentials.accessToken) {
         nasaLog('DEBUG', 'AUTH_FLOW', 'Updating Apollo Client with access token for authenticated GraphQL requests.');
-        updateApolloClient(credentials.accessToken);
+        updateApolloClientToken(credentials.accessToken);
         nasaLog('INFO', 'AUTH_FLOW', 'Apollo Client successfully configured with access token.');
       } else {
         nasaLog('WARN', 'AUTH_FLOW', 'Access token not available from credentials. Apollo Client will make unauthenticated requests.');
@@ -180,7 +268,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
       // Step 5: Check if user exists in your backend database.
       // `getUserFromDB` will use the Apollo Client instance.
       nasaLog('INFO', 'AUTH_FLOW', 'Querying backend database for user existence.', { auth0_id: auth0User.sub });
-      let appUser: UserProfile | null = await getUserFromDB(auth0User.sub, client);
+      let appUser: UserProfile | null = await getUserFromDB(auth0User.sub, apolloClient);
       const isNewUser = !appUser;
 
       nasaLog('INFO', 'AUTH_FLOW', isNewUser ? 'User not found in DB. Initiating user creation process.' : 'User found in DB. Proceeding with existing profile.', {
@@ -191,7 +279,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
       // Step 6: Create user in DB if they don't exist.
       // If the user is new, `createUserInDB` will register them in your backend.
       if (isNewUser) {
-        appUser = await createUserInDB(auth0User, client);
+        appUser = await createUserInDB(auth0User, apolloClient);
         if (!appUser) {
           nasaLog('CRIT', 'AUTH_FLOW', 'Failed to create user in backend database. Halting session establishment.', { auth0_id: auth0User.sub });
           throw new Error('Failed to create user in backend database. Authentication cannot complete.');
@@ -208,7 +296,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
       // and your `determineAppRoles` logic could be synchronous.
       nasaLog('DEBUG', 'AUTH_FLOW', 'Calculating application-specific roles for user using explicit GraphQL call (from determineAppRoles).', {
         auth0_id: auth0User.sub,
-        existingSchoolsCountFromDB: appUser?.schools?.length || 0, // Schools already fetched by getUserFromDB
+        existingSchoolsCountFromDB: appUser?.school_ids?.length || 0, // Schools already fetched by getUserFromDB
       });
       const appRoles: UserRole[] = await determineAppRoles(appUser); // Await the async function
       nasaLog('INFO', 'AUTH_FLOW', 'Application-level roles determined.', { appRoles });
@@ -224,7 +312,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
         existingBackendRoles: appUser?.roles || [],
         finalRolesToUpdate: allRoles,
       });
-      await updateUserRolesInDB(auth0User.sub, allRoles, client);
+      await updateUserRolesInDB(auth0User.sub, allRoles, apolloClient);
       nasaLog('INFO', 'AUTH_FLOW', 'User roles successfully synchronized with backend database.', {
         syncedRoles: allRoles,
       });
@@ -239,6 +327,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
         name: appUser?.name || auth0User.name || 'Unnamed User',
         roles: allRoles, // Use the final merged and updated roles
         schools: appUser?.schools || [], // Schools fetched from backend (or created with default)
+        school_ids: appUser?.school_ids || [], // Add school_ids to final user profile
         createdAt: appUser?.createdAt || new Date().toISOString(), // Fallback for timestamps
         updatedAt: appUser?.updatedAt || new Date().toISOString(), // Fallback for timestamps
       };
@@ -247,6 +336,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
         email: finalUser.email,
         roles: finalUser.roles,
         schoolsCount: finalUser.schools?.length || 0,
+        school_ids_count: finalUser.school_ids?.length || 0,
       });
 
       // Step 10 (cont.): Set user in React context.
@@ -256,6 +346,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
         auth0_id: finalUser.auth0_id,
         isNewUser,
         currentRoles: finalUser.roles,
+        school_ids_count: finalUser.school_ids?.length || 0,
       });
 
       return finalUser; // Return the fully established user profile
@@ -271,7 +362,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
       // Reset user state to null, indicating no active session.
       setUser(null);
       // Clear the Authorization token from Apollo Client to prevent unauthorized subsequent requests.
-      updateApolloClient(null);
+      updateApolloClientToken(null);
       return null;
     } finally {
       // Ensure loading state is reset regardless of success or failure.
@@ -295,7 +386,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
       // Clear Apollo Client's Authorization header. This is crucial to ensure
       // future GraphQL requests are not sent with outdated or unauthorized tokens.
       nasaLog('DEBUG', 'AUTH_FLOW', 'Clearing Apollo Client Authorization token on logout.');
-      updateApolloClient(null);
+      updateApolloClientToken(null);
 
       // Reset the local user state in the React context.
       setUser(null);
@@ -311,7 +402,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
       setUser(null);
       // Attempt to clear token from Apollo Client even on logout failure as a failsafe.
       nasaLog('WARN', 'AUTH_FLOW', 'Attempting to clear Apollo Client Authorization token despite logout error.');
-      updateApolloClient(null);
+      updateApolloClientToken(null);
     }
   };
 
@@ -321,7 +412,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
   /**
    * Provides the authentication state and functions to all child components.
    * Any component wrapped by `AuthProvider` can access `user`, `isLoading`,
-   * `auth0`, `establishSession`, and `logout` via the `useAuth` hook.
+   * `auth0`, `establishSession`, `initializeSession`, and `logout` via the `useAuth` hook.
    */
   return (
     <AuthContext.Provider
@@ -330,6 +421,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }): JSX.Element
         isLoading,
         auth0,
         establishSession,
+        initializeSession,
         logout,
       }}
     >

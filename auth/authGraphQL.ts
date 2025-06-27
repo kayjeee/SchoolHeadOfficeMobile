@@ -3,30 +3,64 @@
  * AUTHENTICATION MODULE - GRAPHQL DEFINITIONS
  * ==================================================================================
  *
- * This file centralizes all GraphQL queries and mutations related to user and school
- * management within the authentication context. Using `gql` from Apollo Client,
- * it defines the API contract with the backend GraphQL server.
+ * Centralized GraphQL queries and mutations for managing users and their associated
+ * schools using Apollo Client.
  *
- * @author Kagiso
- * @version 1.0.0 // Extracted from AuthContext.tsx
- * @created 2025-06-21
+ * @version 1.3.0 // Synced with updated User model using school_ids and populated schools
+ * @updated 2025-06-27
  */
 
 import { gql } from '@apollo/client';
-import { nasaLog } from './nasaLogger'; // Import NASA-style logger
+import { nasaLog } from './nasaLogger'; // NASA-style logger
 
 nasaLog('INFO', 'AUTH_GRAPHQL', 'Defining GraphQL Queries and Mutations for Authentication Module', {
-  queries: ['GET_USER_BY_AUTH0_ID', 'GET_USER_SCHOOLS'],
+  queries: ['GET_USER_BY_AUTH0_ID', 'GET_USER_SCHOOLS', 'GET_ALL_USERS'],
   mutations: ['CREATE_USER', 'UPDATE_USER_ROLES'],
-  schemaFieldsOverview: ['_id', 'auth0_id', 'email', 'name', 'roles', 'schools'],
+  fields: ['_id', 'auth0_id', 'email', 'name', 'roles', 'school_ids', 'schools'],
 });
 
-/**
- * GraphQL Query to fetch a user by their Auth0 ID.
- * This query is designed to retrieve the full user profile from the backend,
- * including their associated schools. The schools data is crucial for
- * determining application-level roles based on business logic.
- */
+// ----------------- MUTATIONS -----------------
+
+export const CREATE_USER = gql`
+  mutation CreateUser($data: CreateUserInput!) {
+    createUser(data: $data) {
+      _id
+      auth0_id
+      email
+      name
+      roles
+      school_ids
+      schools {
+        _id
+        schoolName
+        createdAt
+        updatedAt
+      }
+    }
+  }
+`;
+
+export const UPDATE_USER_ROLES = gql`
+  mutation UpdateUserRoles($auth0_id: String!, $roles: [String!]!) {
+    updateUserRoles(auth0_id: $auth0_id, roles: $roles) {
+      _id
+      auth0_id
+      email
+      name
+      roles
+      school_ids
+      schools {
+        _id
+        schoolName
+        createdAt
+        updatedAt
+      }
+    }
+  }
+`;
+
+// ----------------- QUERIES -----------------
+
 export const GET_USER_BY_AUTH0_ID = gql`
   query GetUserByAuth0Id($auth0_id: String!) {
     userByAuth0Id(auth0_id: $auth0_id) {
@@ -35,66 +69,119 @@ export const GET_USER_BY_AUTH0_ID = gql`
       email
       name
       roles
+      school_ids
       schools {
         _id
-        name
+        schoolName
+        createdAt
+        updatedAt
       }
     }
   }
 `;
 
-/**
- * GraphQL Mutation to create a new user in the backend database.
- * This mutation is invoked when a new user logs in via Auth0 for the first time
- * and their profile does not yet exist in the CRM backend. It returns the newly
- * created user's full profile, including default roles and any associated schools.
- */
-export const CREATE_USER = gql`
-  mutation CreateUser($auth0_id: String!, $email: String!, $name: String!) {
-    createUser(data: { auth0_id: $auth0_id, email: $email, name: $name }) {
+export const GET_USER_SCHOOLS = gql`
+  query GetUserSchools($userId: ID!) {
+    user(id: $userId) {
+      school_ids
+      schools {
+        _id
+        schoolName
+        createdAt
+        updatedAt
+      }
+    }
+  }
+`;
+
+export const GET_ALL_USERS = gql`
+  query GetAllUsers {
+    getUsers {
       _id
       auth0_id
       email
       name
       roles
-      schools { # Ensure schools are returned even on creation to maintain consistency
+      school_ids
+      schools {
         _id
-        name
+        schoolName
+        createdAt
+        updatedAt
       }
     }
   }
 `;
 
-/**
- * GraphQL Mutation to update a user's roles in the backend database.
- * This mutation is used to persist the combined application-level roles
- * (derived from business logic, e.g., school associations) and Auth0 RBAC roles.
- * It's crucial for maintaining synchronized user permissions.
- */
-export const UPDATE_USER_ROLES = gql`
-  mutation UpdateUserRoles($auth0_id: String!, $roles: [String!]!) {
-    updateUserRoles(auth0_id: $auth0_id, roles: $roles) {
-      _id
-      roles
-    }
-  }
-`;
+// ----------------- TYPESCRIPT INTERFACES -----------------
 
-/**
- * GraphQL Query to fetch all schools associated with a specific user.
- * This query is used specifically by the `determineAppRoles` function
- * to fetch the necessary data for role assignment, aligning with the
- * explicit request for this logic.
- *
- * Note: This query might be redundant if the `GET_USER_BY_AUTH0_ID`
- * query already fetches user schools. Consider optimizing to avoid
- * duplicate network requests if performance is critical.
- */
-export const GET_USER_SCHOOLS = gql`
-  query GetUserSchools($auth0Id: String!) {
-    userSchools(auth0_id: $auth0Id) {
-      _id
-      name
-    }
-  }
-`;
+export interface School {
+  _id: string;
+  schoolName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserProfile {
+  _id: string;
+  auth0_id: string;
+  email: string;
+  name: string;
+  roles: string[];
+  school_ids: string[];
+  schools: School[];
+}
+
+export interface CreateUserInput {
+  auth0_id: string;
+  email: string;
+  name?: string;
+}
+
+export interface CreateUserVariables {
+  data: CreateUserInput;
+}
+
+export interface UpdateUserRolesVariables {
+  auth0_id: string;
+  roles: string[];
+}
+
+export interface GetUserByAuth0IdVariables {
+  auth0_id: string;
+}
+
+export interface GetUserSchoolsVariables {
+  userId: string;
+}
+
+export interface CreateUserResponse {
+  createUser: UserProfile;
+}
+
+export interface UpdateUserRolesResponse {
+  updateUserRoles: UserProfile;
+}
+
+export interface GetUserByAuth0IdResponse {
+  userByAuth0Id: UserProfile | null;
+}
+
+export interface GetUserSchoolsResponse {
+  user: {
+    school_ids: string[];
+    schools: School[];
+  };
+}
+
+export interface GetAllUsersResponse {
+  getUsers: UserProfile[];
+}
+
+// ----------------- FINAL LOG -----------------
+nasaLog('INFO', 'AUTH_GRAPHQL', 'GraphQL authentication schema synced and exported', {
+  mutationsCount: 2,
+  queriesCount: 3,
+  version: '1.3.0',
+  model: 'User',
+});
