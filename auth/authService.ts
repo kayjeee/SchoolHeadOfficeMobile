@@ -9,34 +9,27 @@
  * fetching data, performing mutations, and determining application-level roles.
  *
  * @author Kagiso
- * @version 1.0.0 // Extracted and refactored from AuthContext.tsx
+ * @version 1.0.2 // Updated for school_ids consistency in logging and type usage
  * @created 2025-06-21
  */
 
 import { ApolloClient } from '@apollo/client';
-import Auth0, { Auth0 as Auth0Instance, User as Auth0User } from 'react-native-auth0'; // Ensure correct Auth0 import
-import { UserProfile, UserRole, School } from '../src/types/User'; // Assuming UserProfile, UserRole, School types
+import Auth0 from 'react-native-auth0'; // Import the Auth0 module itself
+import { UserProfile, UserRole } from '../src/types/User'; // UserProfile now primarily uses school_ids
+import type { School } from '../src/types/School'; // Adjust path if needed
+
 import { nasaLog } from './nasaLogger';
 import { auth0Config } from './auth0Config';
-import { GET_USER_BY_AUTH0_ID, CREATE_USER, UPDATE_USER_ROLES, GET_USER_SCHOOLS } from './authGraphQL';
+import { 
+  GET_USER_BY_AUTH0_ID, 
+  CREATE_USER, 
+  UPDATE_USER_ROLES, 
+  GET_USER_SCHOOLS // Still needed if other parts of the app use this to fetch full School objects
+} from './authGraphQL';
 
-/**
- * Interface for the parameters required by the authentication service functions.
- * This allows for dependency injection of Apollo Client and Auth0 instances.
- */
-interface AuthServiceParams {
-  apolloClient: ApolloClient<any>;
-  auth0: Auth0Instance; // Explicitly use Auth0Instance from 'react-native-auth0'
-}
-
-/**
- * Represents a simplified school object returned by GraphQL.
- * @typedef {Object} SimplifiedSchool
- * @property {string} _id
- * @property {string} name
- */
-type SimplifiedSchool = Pick<School, '_id' | 'name'>;
-
+// Explicitly define type for Auth0Instance and Auth0.User for clarity
+type Auth0Instance = typeof Auth0;
+type Auth0UserType = Auth0.User; // Use Auth0.User for type safety
 
 // ================================================================================
 // AUTH0 MANAGEMENT API INTERACTION FUNCTIONS
@@ -146,121 +139,41 @@ export const fetchUserRoles = async (token: string, userId: string): Promise<str
 };
 
 // ================================================================================
-// APPLICATION-LEVEL ROLE DETERMINATION (ASYNCHRONOUS, PER USER REQUEST)
+// APPLICATION-LEVEL ROLE DETERMINATION
 // ================================================================================
 
 /**
- * Determines application-level roles for a user by fetching their associated schools
- * from the backend GraphQL API. This function makes an explicit asynchronous call
- * to the GraphQL server.
+ * Determines application-level roles for a user based on their `school_ids` from their profile.
  *
- * Business Logic: If a user has any schools associated, they are considered 'admin'.
- * Otherwise, they are 'guest'.
+ * Business Logic: If a user has any schools associated (i.e., `school_ids` array is not empty),
+ * they are considered 'admin'. Otherwise, they are 'guest'.
  *
- * NOTE ON REDUNDANCY: This function performs its own GraphQL call to fetch user schools.
- * The `getUserFromDB` function also fetches user schools. In a performance-optimized
- * scenario, `determineAppRoles` could be synchronous and directly use the `schools`
- * data already available in the `UserProfile` object passed to it, avoiding a redundant
- * network request. This implementation is as per your specific request for this function.
- *
- * @param {UserProfile | null} profile - The user's profile object (from backend or Auth0), must contain `auth0_id`.
- * @returns {Promise<UserRole[]>} A promise that resolves to an array of assigned roles.
+ * @param {UserProfile | null} profile - The user's profile object (from backend or Auth0), must contain `auth0_id` and `school_ids`.
+ * @returns {UserRole[]} An array of assigned roles.
  */
-export const determineAppRoles = async (profile: UserProfile | null): Promise<UserRole[]> => {
-  const GRAPHQL_ENDPOINT = 'http://localhost:4000/graphql'; // Your GraphQL endpoint
-
+export const determineAppRoles = (profile: UserProfile | null): UserRole[] => {
   if (!profile || !profile.auth0_id) {
-    nasaLog('INFO', 'AUTH_SERVICE_APP_ROLES', 'Assigning guest role due to missing or incomplete user profile', {
-      reason: profile ? 'User profile missing auth0_id' : 'User profile not found (new user)'
+    nasaLog('INFO', 'AUTH_SERVICE_APP_ROLES', 'Assigning guest role', {
+      reason: 'Missing user profile or auth0_id'
     });
     return ['guest'];
   }
 
-  nasaLog('INFO', 'AUTH_SERVICE_APP_ROLES', `Fetching schools for user ${profile.auth0_id} via GraphQL to determine roles.`, {
-    auth0_id: profile.auth0_id,
-    operation: 'determineAppRoles_graphql_fetch'
-  });
-
-  try {
-    const graphqlQuery = {
-      query: GET_USER_SCHOOLS.loc?.source.body, // Access the query string from gql object
-      variables: {
-        auth0Id: profile.auth0_id,
-      },
-    };
-
-    const response = await fetch(GRAPHQL_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        // 'Authorization': `Bearer ${yourAuthToken}` // IMPORTANT: Add token if backend requires it
-      },
-      body: JSON.stringify(graphqlQuery),
+  // Use school_ids to determine roles
+  if (profile.school_ids && profile.school_ids.length > 0) {
+    nasaLog('INFO', 'AUTH_SERVICE_APP_ROLES', `Assigning admin role`, {
+      userId: profile._id,
+      schoolIdsCount: profile.school_ids.length // Log school_ids count
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      nasaLog('ERROR', 'AUTH_SERVICE_APP_ROLES', 'GraphQL fetch failed with HTTP error', {
-        auth0_id: profile.auth0_id,
-        status: response.status,
-        statusText: response.statusText,
-        responseText: errorText.substring(0, 500)
-      });
-      return ['guest'];
-    }
-
-    const result = await response.json();
-
-    if (result.errors) {
-      nasaLog('ERROR', 'AUTH_SERVICE_APP_ROLES', 'GraphQL response contained errors', {
-        auth0_id: profile.auth0_id,
-        graphqlErrors: result.errors.map((err: any) => ({
-          message: err.message,
-          code: err.extensions?.code,
-          path: err.path
-        })),
-      });
-
-      const isUserNotFound = result.errors.some(
-        (err: any) => err.extensions?.code === 'USER_NOT_FOUND'
-      );
-
-      if (isUserNotFound) {
-        nasaLog('WARN', 'AUTH_SERVICE_APP_ROLES', 'User not found on backend via GraphQL for role determination, assigning guest role.', { auth0_id: profile.auth0_id });
-      }
-      return ['guest'];
-    }
-
-    const userSchools: SimplifiedSchool[] = result.data.userSchools;
-
-    if (userSchools && userSchools.length > 0) {
-      nasaLog('INFO', 'AUTH_SERVICE_APP_ROLES', `Assigning admin role to user ${profile.auth0_id} (has ${userSchools.length} schools).`, {
-        userId: profile._id || 'unknown',
-        auth0_id: profile.auth0_id,
-        schoolCount: userSchools.length,
-        schoolNames: userSchools.map((s: SimplifiedSchool) => s.name)
-      });
-      return ['admin'];
-    } else {
-      nasaLog('INFO', 'AUTH_SERVICE_APP_ROLES', `Assigning guest role to user ${profile.auth0_id} (no schools assigned).`, {
-        userId: profile._id || 'unknown',
-        auth0_id: profile.auth0_id,
-        schoolCount: 0
-      });
-      return ['guest'];
-    }
-
-  } catch (error: any) {
-    nasaLog('CRIT', 'AUTH_SERVICE_APP_ROLES', 'Unhandled exception during GraphQL role determination', {
-      auth0_id: profile.auth0_id,
-      errorMessage: error.message,
-      errorName: error.name,
-      stackTrace: error.stack
+    return ['admin'];
+  } else {
+    nasaLog('INFO', 'AUTH_SERVICE_APP_ROLES', `Assigning guest role`, {
+      userId: profile._id,
+      schoolIdsCount: 0 // Log school_ids count
     });
-    return ['guest']; // Critical failure, default to guest
+    return ['guest'];
   }
 };
-
 
 // ================================================================================
 // BACKEND (GRAPHQL) INTERACTION FUNCTIONS
@@ -302,7 +215,7 @@ export const getUserFromDB = async (
         userId: user._id,
         auth0_id: user.auth0_id,
         email: user.email,
-        schoolCount: user.schools?.length || 0
+        schoolIdsCount: user.school_ids?.length || 0 // Log school_ids count
       });
     } else {
       nasaLog('NOTICE', 'AUTH_SERVICE_GRAPHQL', 'User not found in backend database', { auth0_id });
@@ -322,61 +235,74 @@ export const getUserFromDB = async (
     return null; // Return null on critical failure to allow flow to continue
   }
 };
-
 /**
  * Creates a new user entry in your backend database.
- * @param {Auth0User} auth0User - The user profile returned directly from Auth0.
+ * @param {Auth0UserType} auth0User - The user profile returned directly from Auth0.
  * @param {ApolloClient<any>} apolloClient - The Apollo Client instance for GraphQL mutations.
  * @returns {Promise<UserProfile>} The newly created user profile from your backend.
  * @throws {Error} If user creation fails in the backend.
  */
 export const createUserInDB = async (
-  auth0User: Auth0User,
+  auth0User: Auth0UserType,
   apolloClient: ApolloClient<any>
 ): Promise<UserProfile> => {
-  nasaLog('NOTICE', 'AUTH_SERVICE_GRAPHQL', 'Attempting to create new user in backend database', {
+  nasaLog('DEBUG', 'AUTH_SERVICE_GRAPHQL', 'Creating user in backend database', {
     auth0_id: auth0User.sub,
     email: auth0User.email,
-    name: auth0User.name
+    name: auth0User.name,
+    operation: 'createUserInDB'
   });
 
   try {
     const { data, errors } = await apolloClient.mutate({
-      mutation: CREATE_USER,
+      mutation: CREATE_USER, // Changed from CREATE_OR_UPDATE_USER to CREATE_USER
       variables: {
         auth0_id: auth0User.sub,
-        email: auth0User.email?.toLowerCase() || '',
-        name: auth0User.name || 'Unnamed User',
+        email: auth0User.email,
+        name: auth0User.name,
       },
-      errorPolicy: 'all' // Capture partial errors if any
+      errorPolicy: 'all'
     });
 
-    if (errors || !data?.createUser) {
-      const errorMsg = errors?.map((e: any) => e.message).join(', ') || 'No data returned after mutation';
-      nasaLog('ERROR', 'AUTH_SERVICE_GRAPHQL', 'Backend user creation failed', {
+    if (errors?.length > 0) {
+      nasaLog('ERROR', 'AUTH_SERVICE_GRAPHQL', 'GraphQL mutation returned errors during user creation', {
         auth0_id: auth0User.sub,
-        email: auth0User.email,
-        mutationErrors: errorMsg,
+        graphQLErrors: errors.map((e: any) => ({
+          message: e.message,
+          code: e.extensions?.code
+        })),
         operation: 'createUserInDB'
       });
-      throw new Error(`User creation failed in backend: ${errorMsg}`);
+      throw new Error('GraphQL mutation for createUser returned errors');
+    }
+
+    const createdUser = data?.createUser;
+    if (!createdUser) {
+      nasaLog('ERROR', 'AUTH_SERVICE_GRAPHQL', 'User creation returned null from backend', {
+        auth0_id: auth0User.sub,
+        email: auth0User.email
+      });
+      throw new Error('User creation failed, no data returned');
     }
 
     nasaLog('INFO', 'AUTH_SERVICE_GRAPHQL', 'User successfully created in backend database', {
-      userId: data.createUser._id,
-      auth0_id: data.createUser.auth0_id,
-      email: data.createUser.email
+      userId: createdUser._id,
+      email: createdUser.email,
+      auth0_id: createdUser.auth0_id,
+      schoolIdsCount: createdUser.school_ids?.length || 0
     });
-    return data.createUser;
+
+    return createdUser;
   } catch (error: any) {
-    nasaLog('CRIT', 'AUTH_SERVICE_GRAPHQL', 'Critical failure during backend user creation', {
+    nasaLog('CRIT', 'AUTH_SERVICE_GRAPHQL', 'Critical failure during user creation mutation', {
       auth0_id: auth0User.sub,
+      email: auth0User.email,
       errorMessage: error.message,
       errorName: error.name,
       stackTrace: error.stack,
-      action: 'Authentication flow interrupted'
+      operation: 'createUserInDB'
     });
-    throw error; // Re-throw to halt session establishment if user cannot be created
+    throw error;
   }
 };
 
@@ -404,6 +330,7 @@ export const updateUserRolesInDB = async (
         auth0_id,
         roles,
       },
+      fetchPolicy: 'no-cache', // Prevents caching stale user roles locally
       errorPolicy: 'all'
     });
 
@@ -434,4 +361,17 @@ export const updateUserRolesInDB = async (
     // Do not re-throw here, as roles might be handled client-side or during next login.
     // This allows the session to establish even if role sync fails.
   }
+};
+
+// ================================================================================
+// EXPORT ALL SERVICE FUNCTIONS
+// ================================================================================
+
+export const authService = {
+  fetchManagementToken,
+  fetchUserRoles,
+  determineAppRoles,
+  getUserFromDB,
+  createUserInDB,
+  updateUserRolesInDB
 };

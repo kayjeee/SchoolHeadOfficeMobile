@@ -165,12 +165,18 @@ src/
 │   ├── AuthNavigator.tsx    # NEW: Stack for login screens
 │   ├── MainNavigator.tsx    # NEW: Conditional router for authenticated users
 │   ├── AdminNavigator.tsx   # NEW: Tab navigator for Admin role
+│   ├── GuestNavigator.tsx   # NEW: Tab navigator for Guest role    
 │   ├── ParentNavigator.tsx  # NEW: Tab navigator for Parent role
 │   ├── index.ts             # NEW: Exports for easy imports
 │   └── README.md            # NEW: High-level documentation
 ├── screens/
 │   ├── admin/               # NEW: Role-specific screens
 │   │   └── AdminDashboardScreen.tsx
+│   ├── guest/               # NEW: Role-specific screens
+│        ├── ContactScreen.tsx
+│        ├── GuestHomeScreen.tsx
+│        ├── PublicEventsScreen.tsx
+│        └── SchoolInfoScreen.tsx
 │   ├── parent/              # NEW: Role-specific screens
 │   │   └── ParentDashboardScreen.tsx
 │   ├── shared/              # NEW: Screens shared by multiple roles

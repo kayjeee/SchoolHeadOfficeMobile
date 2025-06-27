@@ -1,8 +1,8 @@
 /**
  * @component AdminDashboardScreen
- * @description The main dashboard screen for users with the 'admin' role, providing access to administrative functions.
+ * @description The main dashboard screen for users with the 'admin' role, themed dynamically with school and user data.
  * @author kagiso
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import React from 'react';
@@ -15,28 +15,28 @@ import {
   ScrollView,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useAuth } from '../../../auth/AuthContext';
-import { colors } from '../../theme/colors';
-import { typography } from '../../theme/typography';
-// Correct import for react-native-vector-icons
 import Icon from 'react-native-vector-icons/Ionicons';
 
-// Define a type for the action cards for better maintainability
+import { useAuth } from '../../../auth/AuthContext';
+import { useAppTheme } from '../../theme/ThemeContext';
+import SchoolSwitcher from '../../components/SchoolSwitcher';
+import { colors } from '../../theme/colors';
+import { typography } from '../../theme/typography';
+
 type AdminAction = {
   title: string;
   description: string;
-  icon: string; // Icon name string for Ionicons
-  screen: string; // The screen name to navigate to
+  icon: string;
+  screen: string;
   color: string;
 };
 
-// These actions will eventually navigate to real screens
 const adminActions: AdminAction[] = [
   {
     title: 'Manage Users',
     description: 'View, edit, or suspend user accounts.',
     icon: 'people-sharp',
-    screen: 'ManageUsers', // This should match a name in AdminTabParamList or another stack
+    screen: 'ManageUsers',
     color: '#3498db',
   },
   {
@@ -62,30 +62,29 @@ const adminActions: AdminAction[] = [
   },
 ];
 
-/**
- * Renders the primary dashboard for an administrator. It displays a personalized welcome
- * message and a grid of action cards for navigating to various management sections of the app.
- *
- * This component depends on the `useAuth` hook for user data and `useNavigation` for routing.
- *
- * @returns {JSX.Element} The rendered admin dashboard screen.
- */
 export default function AdminDashboardScreen(): JSX.Element {
   const { user } = useAuth();
   const navigation = useNavigation();
+  const { primaryColor, currentSchool } = useAppTheme();
 
   const handleActionPress = (action: AdminAction) => {
     console.log(`[AdminDashboard] Navigating to ${action.screen}...`);
-    // In a real implementation, you would navigate:
-    // navigation.navigate(action.screen);
-    // For now, we'll just log it.
+    // navigation.navigate(action.screen); // Enable when screens are defined
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView style={styles.container}>
+        <SchoolSwitcher />
+
+        <View style={[styles.schoolHeader, { backgroundColor: primaryColor }]}>
+          <Text style={styles.schoolName}>
+            {currentSchool?.schoolName || 'Admin Dashboard'}
+          </Text>
+        </View>
+
         <View style={styles.headerContainer}>
-          <Text style={styles.title}>Admin Dashboard</Text>
+          <Text style={[styles.title, { color: primaryColor }]}>Admin Dashboard</Text>
           <Text style={styles.subtitle}>
             Welcome back, {user?.name || 'Admin'}!
           </Text>
@@ -121,12 +120,23 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
+  schoolHeader: {
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+    borderRadius: 12,
+  },
+  schoolName: {
+    color: 'white',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
   headerContainer: {
     marginBottom: 24,
   },
   title: {
     ...typography.h1,
-    color: colors.primary,
     marginBottom: 4,
   },
   subtitle: {
@@ -143,7 +153,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
-    width: '48%', // Two cards per row with some space
+    width: '48%',
     marginBottom: 16,
     alignItems: 'flex-start',
     shadowColor: '#000',
