@@ -255,11 +255,14 @@ export const createUserInDB = async (
 
   try {
     const { data, errors } = await apolloClient.mutate({
-      mutation: CREATE_USER, // Changed from CREATE_OR_UPDATE_USER to CREATE_USER
+      mutation: CREATE_USER,
       variables: {
-        auth0_id: auth0User.sub,
-        email: auth0User.email,
-        name: auth0User.name,
+        // Wrap the input fields inside a 'data' object
+        data: {
+          auth0_id: auth0User.sub,
+          email: auth0User.email,
+          name: auth0User.name,
+        },
       },
       errorPolicy: 'all'
     });
@@ -305,6 +308,7 @@ export const createUserInDB = async (
     throw error;
   }
 };
+
 
 /**
  * Updates a user's roles in the backend database.

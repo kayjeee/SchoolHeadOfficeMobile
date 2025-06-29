@@ -286,4 +286,20 @@ The following diagram illustrates the authentication flow within the system, det
 
 ![Authentication Flow Diagram](src/assets/mermaid%20diadram%20authentication%20flow.png)
 
+## 📊 Mermaid Diagram: GraphQL Architecture
 
+The following diagram illustrates the GraphQL Architecture
+
+GraphQL is a query language for APIs and a runtime for fulfilling those queries with your data.
+
+How it works:
+
+Client sends a query or mutation specifying what data it needs.
+
+GraphQL Server matches that with a resolver function.
+
+Resolvers connect to MongoDB (via Mongoose) and fetch or update data.
+
+The response is shaped exactly as requested by the client.
+
+![Mermaid Diagram: GraphQL Architecture](src/assets/mermaid%20graphql.png)
