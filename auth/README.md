@@ -88,19 +88,25 @@ auth/
 
 ```tsx
 // App.tsx
+import React from 'react';
 import { ApolloProvider } from '@apollo/client';
 import { AuthProvider } from './auth/AuthContext';
-import client from './apollo/client';
+import { ThemeProvider } from './src/theme/ThemeContext'; // <-- Import ThemeProvider
+import apolloClient from './apollo/client';
+import AppNavigator from './src/navigation/AppNavigator';
 
 export default function App() {
   return (
-    <ApolloProvider client={client}>
+    <ApolloProvider client={apolloClient}>
       <AuthProvider>
-        <MainAppContent />
+        <ThemeProvider> {/* Ensure ThemeProvider comes after AuthProvider */}
+          <AppNavigator />
+        </ThemeProvider>
       </AuthProvider>
     </ApolloProvider>
   );
 }
+
 ```
 
 ### Consuming the Context

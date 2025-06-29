@@ -156,6 +156,13 @@ You\'ve successfully run and modified your React Native App. :partying_face:
 ---
 ## Project Structure
 schoolheadofficemobile/
+auth/
+├── auth0Config.ts       # Auth0 configuration parameters.
+├── authGraphQL.ts       # GraphQL operations related to auth.
+├── authService.ts       # Main business logic & API calls.
+├── AuthContext.tsx      # Context provider for auth state.
+├── nasaLogger.ts        # NASA-style logging utility.
+└── README.md            
 src/
 ├── components/
 │   ├── AuthButton.tsx
