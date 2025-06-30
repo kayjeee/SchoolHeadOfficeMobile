@@ -179,6 +179,15 @@ src/
 ├── screens/
 │   ├── admin/               # NEW: Role-specific screens
 │   │   └── AdminDashboardScreen.tsx
+│   │         onboarding/
+│   │            ├── AdminOnboardingNavigator.tsx    # Main Stack Navigator
+│   │            ├── CreateGradesScreen.tsx          # Grade creation interface
+│   │            ├── UploadLearnersScreen.tsx        # Learner upload interface
+│   │            ├── SendInvitesScreen.tsx           # SMS invitation interface
+├── types.ts                        # TypeScript type definitions
+├── utils.ts                        # Utility functions
+├── constants.ts                    # Configuration constants
+└── index.ts                        # Main export file
 │   ├── guest/               # NEW: Role-specific screens
 │        ├── ContactScreen.tsx
 │        ├── GuestHomeScreen.tsx
@@ -200,6 +209,7 @@ src/
     ├── Navigation.ts
     ├── User.ts
     └── Common.ts
+└── services/                   # NEW: services
 ---
 ## Key Features
 
