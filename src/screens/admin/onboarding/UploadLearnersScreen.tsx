@@ -1,872 +1,709 @@
-/**
- * @fileoverview UploadLearnersScreen - Learner Data Upload and Management Interface
- * 
- * This screen provides administrators with comprehensive functionality to upload
- * and manage learner data within their educational system. It serves as the second
- * step in the admin onboarding process, allowing both individual learner entry
- * and bulk data import capabilities.
- * 
- * Features:
- * - Single learner manual entry with form validation
- * - Bulk CSV/Excel file upload with data parsing
- * - Real-time validation and error handling
- * - Grade assignment integration from previous step
- * - Data preview and confirmation before processing
- * - Accessibility compliance (WCAG 2.1 AA)
- * - Responsive design for multiple screen sizes
- * - Progress tracking for bulk operations
- * 
- * @author Admin Onboarding Team
- * @version 1.0.0
- * @since 2024-01-01
- * 
- * @requires react
- * @requires react-native
- * @requires @react-navigation/stack
- * @requires react-native-document-picker
- */
+// src/screens/admin/onboarding/UploadLearnersScreen.tsx
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   StyleSheet,
-  Dimensions,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
-  AccessibilityInfo,
   FlatList,
-  Modal,
+  ActivityIndicator,
 } from 'react-native';
-import { StackNavigationProp } from '@react-navigation/stack';
-import { RouteProp } from '@react-navigation/native';
-import { AdminOnboardingStackParamList } from './AdminOnboardingNavigator';
+// Removed: import { useMutation } from '@apollo/client'; // No longer directly using useMutation for file uploads
+// Updated import: Changed from 'react-native-document-picker' to '@react-native-documents/picker'
+import DocumentPicker from '@react-native-documents/picker';
+import RNFS from 'react-native-fs'; // Still useful for reading file content if needed, though DocumentPicker.pickSingle with copyTo might suffice for URI
+import { nasaLog } from '../../../../auth/nasaLogger';
+import { getCurrentTokenState } from '../../../../apollo/client'; // Import to get the current auth token
 
-/**
- * Navigation prop type for UploadLearnersScreen
- */
-type UploadLearnersScreenNavigationProp = StackNavigationProp<
-  AdminOnboardingStackParamList,
-  'UploadLearners'
->;
+// GraphQL imports - UPLOAD_LEARNERS will be used as a string for manual fetch
+import {
+  UPLOAD_LEARNERS, // The gql string itself
+  UploadLearnersResponse, // Still useful for type checking the response structure
+  UploadLearnersResult,
+  SuccessfulLearner,
+  defaultUploadLearnersErrorHandler,
+  formatUploadResult,
+  validateUploadFile,
+  prepareFileForUpload,
+  extractUploadErrors,
+} from '../../../graphql/mutations/uploadLearners';
 
-/**
- * Route prop type for UploadLearnersScreen
- */
-type UploadLearnersScreenRouteProp = RouteProp<
-  AdminOnboardingStackParamList,
-  'UploadLearners'
->;
-
-/**
- * Props interface for UploadLearnersScreen component
- * 
- * @interface UploadLearnersScreenProps
- */
-interface UploadLearnersScreenProps {
-  /** Navigation object for screen transitions */
-  navigation: UploadLearnersScreenNavigationProp;
-  /** Route object containing screen parameters */
-  route: UploadLearnersScreenRouteProp;
-}
-
-/**
- * Interface defining the structure of a learner record
- * 
- * @interface Learner
- */
-interface Learner {
-  /** Unique identifier for the learner */
+// ==================================================================================
+// TYPE DEFINITIONS
+// ==================================================================================
+interface Grade {
   id: string;
-  /** First name of the learner */
-  firstName: string;
-  /** Last name of the learner */
-  lastName: string;
-  /** Email address for communication */
-  email: string;
-  /** Phone number for SMS invitations */
-  phoneNumber?: string;
-  /** Assigned grade ID from previous step */
+  name: string;
+}
+
+interface SchoolClass {
+  id: string;
+  name: string;
   gradeId: string;
-  /** Date of birth (optional) */
-  dateOfBirth?: string;
-  /** Student ID number (optional) */
+  description?: string;
+  teacher?: string;
+}
+
+interface Learner {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phoneNumber?: string;
+  gradeId: string;
+  classId?: string;
   studentId?: string;
-  /** Additional notes or comments */
   notes?: string;
-  /** Flag indicating if learner record is active */
-  isActive: boolean;
-  /** Timestamp when record was created */
-  createdAt: Date;
 }
 
-/**
- * Interface for bulk upload validation results
- * 
- * @interface ValidationResult
- */
-interface ValidationResult {
-  /** Flag indicating if validation passed */
-  isValid: boolean;
-  /** Array of error messages */
-  errors: string[];
-  /** Array of warning messages */
-  warnings: string[];
-  /** Number of valid records */
-  validRecords: number;
-  /** Number of invalid records */
-  invalidRecords: number;
-}
-
-/**
- * Enumeration for upload modes
- */
 enum UploadMode {
   SINGLE = 'single',
   BULK = 'bulk',
 }
 
-/**
- * Interface for CSV parsing results
- * 
- * @interface CSVParseResult
- */
-interface CSVParseResult {
-  /** Parsed learner data */
-  data: Partial<Learner>[];
-  /** Parsing errors */
-  errors: string[];
-  /** Total rows processed */
-  totalRows: number;
+enum AssignmentMode {
+  GRADE = 'grade',
+  CLASS = 'class',
 }
 
-/**
- * UploadLearnersScreen Component
- * 
- * This component provides a comprehensive interface for uploading and managing
- * learner data within an educational system. It implements NASA software
- * development standards for reliability, maintainability, and user safety.
- * 
- * Key Features:
- * - Dual-mode operation: single entry and bulk upload
- * - Comprehensive data validation with real-time feedback
- * - CSV/Excel file parsing with error handling
- * - Grade assignment integration from previous onboarding step
- * - Progress tracking for long-running operations
- * - Accessibility support for screen readers and keyboard navigation
- * - Responsive design adapting to different screen sizes
- * - Error boundary protection and graceful failure handling
- * 
- * Design Principles (NASA Standards):
- * - Fail-safe operation with comprehensive error handling
- * - Clear user feedback for all actions and states
- * - Consistent visual hierarchy and interaction patterns
- * - Performance optimization for large data sets
- * - Comprehensive logging for debugging and monitoring
- * - Data integrity validation at multiple levels
- * 
- * @param {UploadLearnersScreenProps} props - Component properties
- * @returns {React.ReactElement} The rendered screen component
- */
-const UploadLearnersScreen: React.FC<UploadLearnersScreenProps> = ({
-  navigation,
-  route,
-}) => {
-  // ============================================================================
-  // STATE MANAGEMENT
-  // ============================================================================
-  
-  /** Current upload mode (single or bulk) */
+interface UploadLearnersScreenProps {
+  navigation: any;
+  route: any;
+}
+
+// ==================================================================================
+// CONSTANTS
+// ==================================================================================
+const MODULE_TAG = 'UPLOAD_LEARNERS_SCREEN';
+const GRAPHQL_ENDPOINT = 'http://10.0.2.2:4000/graphql'; // Define GraphQL endpoint locally for fetch
+
+const CLASS_TEMPLATES = {
+  PRIMARY: [
+    { name: 'Class A', description: 'Primary classroom' },
+    { name: 'Class B', description: 'Primary classroom' },
+    { name: 'Class C', description: 'Primary classroom' },
+  ],
+  SECONDARY: [
+    { name: 'Section A', description: 'Secondary classroom' },
+    { name: 'Section B', description: 'Secondary classroom' },
+    { name: 'Section C', description: 'Secondary classroom' },
+  ],
+  SPECIAL_NEEDS: [
+    { name: 'Support Group 1', description: 'Special needs classroom' },
+    { name: 'Support Group 2', description: 'Special needs classroom' },
+  ],
+};
+
+// ==================================================================================
+// MAIN COMPONENT
+// ==================================================================================
+const UploadLearnersScreen: React.FC<UploadLearnersScreenProps> = ({ navigation, route }) => {
+  // State management
   const [uploadMode, setUploadMode] = useState<UploadMode>(UploadMode.SINGLE);
-  
-  /** Array of uploaded learners */
+  const [assignmentMode, setAssignmentMode] = useState<AssignmentMode>(AssignmentMode.GRADE);
   const [learners, setLearners] = useState<Learner[]>([]);
-  
-  /** Current learner data being entered */
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [currentLearner, setCurrentLearner] = useState<Partial<Learner>>({
     firstName: '',
     lastName: '',
     email: '',
     phoneNumber: '',
     gradeId: '',
-    studentId: '',
-    notes: '',
+    classId: '',
   });
-  
-  /** Loading state for async operations */
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  
-  /** Upload progress for bulk operations */
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
-  
-  /** Error messages for display to user */
-  const [errorMessages, setErrorMessages] = useState<string[]>([]);
-  
-  /** Validation results for bulk upload */
-  const [validationResults, setValidationResults] = useState<ValidationResult | null>(null);
-  
-  /** Flag indicating if screen reader is active */
-  const [isScreenReaderEnabled, setIsScreenReaderEnabled] = useState<boolean>(false);
-  
-  /** Modal visibility for data preview */
-  const [isPreviewModalVisible, setIsPreviewModalVisible] = useState<boolean>(false);
-  
-  /** Parsed CSV data for preview */
-  const [parsedData, setParsedData] = useState<Partial<Learner>[]>([]);
-  
-  /** Available grades from previous step */
-  const [availableGrades, setAvailableGrades] = useState<Array<{id: string, name: string}>>([]);
-  
-  // ============================================================================
-  // REFS AND CONSTANTS
-  // ============================================================================
-  
-  /** Reference to first name input for focus management */
-  const firstNameInputRef = useRef<TextInput>(null);
-  
-  /** Reference to last name input for focus management */
-  const lastNameInputRef = useRef<TextInput>(null);
-  
-  /** Reference to email input for focus management */
-  const emailInputRef = useRef<TextInput>(null);
-  
-  /** Reference to phone input for focus management */
-  const phoneInputRef = useRef<TextInput>(null);
-  
-  /** Screen dimensions for responsive design */
-  const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
-  
-  /** Maximum file size for bulk upload (5MB) */
-  const MAX_FILE_SIZE = 5 * 1024 * 1024;
-  
-  /** Supported file types for bulk upload */
-  const SUPPORTED_FILE_TYPES = ['.csv', '.xlsx', '.xls'];
-  
-  // ============================================================================
-  // EFFECTS
-  // ============================================================================
-  
-  /**
-   * Initialize component and load grade data from previous step
-   */
-  useEffect(() => {
-    // Check if screen reader is enabled
-    AccessibilityInfo.isScreenReaderEnabled().then(setIsScreenReaderEnabled);
-    
-    // Set up accessibility change listener
-    const subscription = AccessibilityInfo.addEventListener(
-      'screenReaderChanged',
-      setIsScreenReaderEnabled
-    );
-    
-    // Load available grades from route parameters
-    if (route.params?.gradeIds) {
-      // In a real app, you would fetch grade details from your API
-      // For now, we'll simulate grade data
-      const mockGrades = route.params.gradeIds.map((id, index) => ({
-        id,
-        name: `Grade ${index + 1}`,
-      }));
-      setAvailableGrades(mockGrades);
-      
-      // Set default grade for single entry
-      if (mockGrades.length > 0) {
-        setCurrentLearner(prev => ({ ...prev, gradeId: mockGrades[0].id }));
-      }
-    }
-    
-    // Cleanup subscription on unmount
-    return () => {
-      subscription?.remove();
-    };
-  }, [route.params]);
-  
-  /**
-   * Clear error messages when user starts making changes
-   */
-  useEffect(() => {
-    if (errorMessages.length > 0) {
-      const timer = setTimeout(() => {
-        setErrorMessages([]);
-      }, 5000);
-      
-      return () => clearTimeout(timer);
-    }
-  }, [errorMessages]);
-  
-  // ============================================================================
-  // VALIDATION FUNCTIONS
-  // ============================================================================
-  
-  /**
-   * Validates email format
-   * 
-   * @param {string} email - Email address to validate
-   * @returns {boolean} True if email is valid
-   */
-  const validateEmail = useCallback((email: string): boolean => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-  }, []);
-  
-  /**
-   * Validates phone number format
-   * 
-   * @param {string} phone - Phone number to validate
-   * @returns {boolean} True if phone number is valid
-   */
-  const validatePhoneNumber = useCallback((phone: string): boolean => {
-    // Allow various phone number formats
-    const phoneRegex = /^[\+]?[1-9][\d]{0,15}$/;
-    return phoneRegex.test(phone.replace(/[\s\-\(\)]/g, ''));
-  }, []);
-  
-  /**
-   * Validates a single learner record
-   * 
-   * @param {Partial<Learner>} learner - Learner data to validate
-   * @returns {string[]} Array of validation error messages
-   */
-  const validateLearner = useCallback((learner: Partial<Learner>): string[] => {
-    const errors: string[] = [];
-    
-    // Required field validation
-    if (!learner.firstName?.trim()) {
-      errors.push('First name is required');
-    }
-    
-    if (!learner.lastName?.trim()) {
-      errors.push('Last name is required');
-    }
-    
-    if (!learner.email?.trim()) {
-      errors.push('Email address is required');
-    } else if (!validateEmail(learner.email)) {
-      errors.push('Please enter a valid email address');
-    }
-    
-    if (!learner.gradeId) {
-      errors.push('Grade assignment is required');
-    }
-    
-    // Optional field validation
-    if (learner.phoneNumber && !validatePhoneNumber(learner.phoneNumber)) {
-      errors.push('Please enter a valid phone number');
-    }
-    
-    // Check for duplicate email
-    const isDuplicateEmail = learners.some(
-      existingLearner => existingLearner.email.toLowerCase() === learner.email?.toLowerCase()
-    );
-    
-    if (isDuplicateEmail) {
-      errors.push('A learner with this email address already exists');
-    }
-    
-    // Name length validation
-    if (learner.firstName && learner.firstName.length > 50) {
-      errors.push('First name must be less than 50 characters');
-    }
-    
-    if (learner.lastName && learner.lastName.length > 50) {
-      errors.push('Last name must be less than 50 characters');
-    }
-    
-    return errors;
-  }, [learners, validateEmail, validatePhoneNumber]);
-  
-  /**
-   * Validates bulk upload data
-   * 
-   * @param {Partial<Learner>[]} data - Array of learner data to validate
-   * @returns {ValidationResult} Validation results
-   */
-  const validateBulkData = useCallback((data: Partial<Learner>[]): ValidationResult => {
-    let validRecords = 0;
-    let invalidRecords = 0;
-    const allErrors: string[] = [];
-    const warnings: string[] = [];
-    
-    data.forEach((learner, index) => {
-      const errors = validateLearner(learner);
-      
-      if (errors.length === 0) {
-        validRecords++;
-      } else {
-        invalidRecords++;
-        allErrors.push(`Row ${index + 2}: ${errors.join(', ')}`);
-      }
-      
-      // Check for warnings
-      if (!learner.phoneNumber) {
-        warnings.push(`Row ${index + 2}: No phone number provided - SMS invites will not be available`);
-      }
-    });
-    
-    return {
-      isValid: invalidRecords === 0,
-      errors: allErrors,
-      warnings,
-      validRecords,
-      invalidRecords,
-    };
-  }, [validateLearner]);
-  
-  // ============================================================================
-  // LEARNER MANAGEMENT FUNCTIONS
-  // ============================================================================
-  
-  /**
-   * Generates a unique ID for a new learner
-   * 
-   * @returns {string} Unique learner identifier
-   */
-  const generateLearnerId = useCallback((): string => {
-    return `learner_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  }, []);
-  
-  /**
-   * Adds a single learner to the list
-   */
-  const addSingleLearner = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      setErrorMessages([]);
-      
-      // Validate learner data
-      const errors = validateLearner(currentLearner);
-      if (errors.length > 0) {
-        setErrorMessages(errors);
-        return;
-      }
-      
-      // Create new learner object
-      const newLearner: Learner = {
-        id: generateLearnerId(),
-        firstName: currentLearner.firstName!.trim(),
-        lastName: currentLearner.lastName!.trim(),
-        email: currentLearner.email!.trim().toLowerCase(),
-        phoneNumber: currentLearner.phoneNumber?.trim() || undefined,
-        gradeId: currentLearner.gradeId!,
-        studentId: currentLearner.studentId?.trim() || undefined,
-        notes: currentLearner.notes?.trim() || undefined,
-        isActive: true,
-        createdAt: new Date(),
-      };
-      
-      // Add learner to list
-      setLearners(prevLearners => [...prevLearners, newLearner]);
-      
-      // Clear form
-      setCurrentLearner({
-        firstName: '',
-        lastName: '',
-        email: '',
-        phoneNumber: '',
-        gradeId: availableGrades[0]?.id || '',
-        studentId: '',
-        notes: '',
-      });
-      
-      // Announce success to screen readers
-      if (isScreenReaderEnabled) {
-        AccessibilityInfo.announceForAccessibility(
-          `Learner ${newLearner.firstName} ${newLearner.lastName} added successfully`
-        );
-      }
-      
-      // Focus back to first name input
-      setTimeout(() => {
-        firstNameInputRef.current?.focus();
-      }, 100);
-      
-    } catch (error) {
-      console.error('Error adding learner:', error);
-      setErrorMessages(['Failed to add learner. Please try again.']);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [
-    currentLearner,
-    validateLearner,
-    generateLearnerId,
-    availableGrades,
-    isScreenReaderEnabled,
+  const [currentClass, setCurrentClass] = useState<Partial<SchoolClass>>({
+    name: '',
+    gradeId: '',
+  });
+  const [availableGrades] = useState<Grade[]>([
+    { id: 'grade1', name: 'Grade 1' },
+    { id: 'grade2', name: 'Grade 2' },
+    { id: 'grade3', name: 'Grade 3' },
+    { id: 'grade4', name: 'Grade 4' },
+    { id: 'grade5', name: 'Grade 5' },
   ]);
-  
-  /**
-   * Removes a learner from the list
-   * 
-   * @param {string} learnerId - ID of the learner to remove
-   */
-  const removeLearner = useCallback((learnerId: string) => {
-    Alert.alert(
-      'Remove Learner',
-      'Are you sure you want to remove this learner? This action cannot be undone.',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            setLearners(prevLearners => 
-              prevLearners.filter(learner => learner.id !== learnerId)
-            );
-            
-            // Announce removal to screen readers
-            if (isScreenReaderEnabled) {
-              AccessibilityInfo.announceForAccessibility('Learner removed');
-            }
-          },
-        },
-      ]
-    );
-  }, [isScreenReaderEnabled]);
-  
-  // ============================================================================
-  // BULK UPLOAD FUNCTIONS
-  // ============================================================================
-  
-  /**
-   * Simulates CSV parsing (in a real app, you'd use a proper CSV parser)
-   * 
-   * @param {string} csvContent - CSV file content
-   * @returns {CSVParseResult} Parsing results
-   */
-  const parseCSVContent = useCallback((csvContent: string): CSVParseResult => {
-    try {
-      const lines = csvContent.split('\n').filter(line => line.trim());
-      
-      if (lines.length < 2) {
-        return {
-          data: [],
-          errors: ['CSV file must contain at least a header row and one data row'],
-          totalRows: 0,
-        };
-      }
-      
-      // Parse header row
-      const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-      
-      // Expected headers
-      const requiredHeaders = ['firstname', 'lastname', 'email'];
-      const optionalHeaders = ['phone', 'grade', 'studentid', 'notes'];
-      
-      // Check for required headers
-      const missingHeaders = requiredHeaders.filter(h => !headers.includes(h));
-      if (missingHeaders.length > 0) {
-        return {
-          data: [],
-          errors: [`Missing required headers: ${missingHeaders.join(', ')}`],
-          totalRows: lines.length - 1,
-        };
-      }
-      
-      // Parse data rows
-      const data: Partial<Learner>[] = [];
-      const errors: string[] = [];
-      
-      for (let i = 1; i < lines.length; i++) {
-        const values = lines[i].split(',').map(v => v.trim());
-        
-        if (values.length !== headers.length) {
-          errors.push(`Row ${i + 1}: Column count mismatch`);
-          continue;
-        }
-        
-        const learner: Partial<Learner> = {};
-        
-        headers.forEach((header, index) => {
-          const value = values[index];
-          
-          switch (header) {
-            case 'firstname':
-              learner.firstName = value;
-              break;
-            case 'lastname':
-              learner.lastName = value;
-              break;
-            case 'email':
-              learner.email = value;
-              break;
-            case 'phone':
-              learner.phoneNumber = value;
-              break;
-            case 'grade':
-              // Find grade by name
-              const grade = availableGrades.find(g => 
-                g.name.toLowerCase() === value.toLowerCase()
-              );
-              learner.gradeId = grade?.id || availableGrades[0]?.id || '';
-              break;
-            case 'studentid':
-              learner.studentId = value;
-              break;
-            case 'notes':
-              learner.notes = value;
-              break;
-          }
+  const [showClassDropdown, setShowClassDropdown] = useState(false);
+  const [showGradeDropdown, setShowGradeDropdown] = useState(false);
+  const [errorMessages, setErrorMessages] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
+
+  // Refs
+  const firstNameInputRef = useRef<TextInput>(null);
+  const lastNameInputRef = useRef<TextInput>(null);
+  const emailInputRef = useRef<TextInput>(null);
+  const phoneInputRef = useRef<TextInput>(null);
+
+  // ==================================================================================
+  // INITIALIZATION
+  // ==================================================================================
+  useEffect(() => {
+    nasaLog('DEBUG', MODULE_TAG, 'Initializing classes from templates.');
+    if (availableGrades.length > 0 && classes.length === 0) {
+      const defaultClasses: SchoolClass[] = [];
+      availableGrades.forEach(grade => {
+        CLASS_TEMPLATES.PRIMARY.forEach(template => {
+          defaultClasses.push({
+            id: `class_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+            name: `${grade.name} ${template.name}`,
+            gradeId: grade.id,
+            description: template.description,
+          });
         });
-        
-        data.push(learner);
+      });
+      setClasses(defaultClasses);
+
+      // Set default class for learner entry
+      if (defaultClasses.length > 0) {
+        setCurrentLearner(prev => ({
+          ...prev,
+          classId: defaultClasses[0].id,
+          gradeId: defaultClasses[0].gradeId
+        }));
       }
-      
-      return {
-        data,
-        errors,
-        totalRows: lines.length - 1,
-      };
-      
-    } catch (error) {
-      return {
-        data: [],
-        errors: ['Failed to parse CSV file. Please check the file format.'],
-        totalRows: 0,
-      };
+      nasaLog('INFO', MODULE_TAG, 'Default classes initialized.', { count: defaultClasses.length });
     }
-  }, [availableGrades]);
-  
-  /**
-   * Handles file selection for bulk upload
-   */
-  const handleFileUpload = useCallback(async () => {
-    try {
-      // In a real app, you would use react-native-document-picker
-      // For this example, we'll simulate file selection
-      Alert.alert(
-        'File Upload',
-        'In a real implementation, this would open a file picker to select CSV/Excel files.',
-        [
-          {
-            text: 'Cancel',
-            style: 'cancel',
-          },
-          {
-            text: 'Simulate Upload',
-            onPress: () => {
-              // Simulate CSV content
-              const mockCSVContent = `firstname,lastname,email,phone,grade
-John,Doe,john.doe@example.com,+1234567890,Grade 1
-Jane,Smith,jane.smith@example.com,+1234567891,Grade 2
-Bob,Johnson,bob.johnson@example.com,,Grade 1`;
-              
-              const parseResult = parseCSVContent(mockCSVContent);
-              
-              if (parseResult.errors.length > 0) {
-                setErrorMessages(parseResult.errors);
-                return;
-              }
-              
-              setParsedData(parseResult.data);
-              setValidationResults(validateBulkData(parseResult.data));
-              setIsPreviewModalVisible(true);
-            },
-          },
-        ]
-      );
-      
-    } catch (error) {
-      console.error('Error handling file upload:', error);
-      setErrorMessages(['Failed to process file. Please try again.']);
-    }
-  }, [parseCSVContent, validateBulkData]);
-  
-  /**
-   * Processes bulk upload after user confirmation
-   */
-  const processBulkUpload = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      setUploadProgress(0);
-      
-      // Simulate processing with progress updates
-      for (let i = 0; i < parsedData.length; i++) {
-        const learnerData = parsedData[i];
-        
-        // Create learner object
-        const newLearner: Learner = {
-          id: generateLearnerId(),
-          firstName: learnerData.firstName!,
-          lastName: learnerData.lastName!,
-          email: learnerData.email!.toLowerCase(),
-          phoneNumber: learnerData.phoneNumber,
-          gradeId: learnerData.gradeId!,
-          studentId: learnerData.studentId,
-          notes: learnerData.notes,
-          isActive: true,
-          createdAt: new Date(),
-        };
-        
-        // Add to learners list
-        setLearners(prevLearners => [...prevLearners, newLearner]);
-        
-        // Update progress
-        setUploadProgress(((i + 1) / parsedData.length) * 100);
-        
-        // Simulate processing delay
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-      
-      // Close modal and reset state
-      setIsPreviewModalVisible(false);
-      setParsedData([]);
-      setValidationResults(null);
-      
-      // Announce success to screen readers
-      if (isScreenReaderEnabled) {
-        AccessibilityInfo.announceForAccessibility(
-          `${parsedData.length} learners uploaded successfully`
-        );
-      }
-      
-      Alert.alert(
-        'Upload Complete',
-        `Successfully uploaded ${parsedData.length} learners.`,
-        [{ text: 'OK' }]
-      );
-      
-    } catch (error) {
-      console.error('Error processing bulk upload:', error);
-      setErrorMessages(['Failed to process bulk upload. Please try again.']);
-    } finally {
-      setIsLoading(false);
-      setUploadProgress(0);
-    }
-  }, [parsedData, generateLearnerId, isScreenReaderEnabled]);
-  
-  /**
-   * Proceeds to the next screen in the onboarding flow
-   */
-  const proceedToNextScreen = useCallback(async () => {
-    if (learners.length === 0) {
-      Alert.alert(
-        'No Learners Added',
-        'Please add at least one learner before proceeding.',
-        [{ text: 'OK' }]
-      );
+  }, [availableGrades, classes.length]);
+
+  // ==================================================================================
+  // UTILITY FUNCTIONS
+  // ==================================================================================
+  const generateClassId = () => `class_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  const generateLearnerId = () => `learner_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+
+  const clearErrors = () => {
+    setErrorMessages([]);
+  };
+
+  const setError = (error: string) => {
+    setErrorMessages([error]);
+  };
+
+  // ==================================================================================
+  // CLASS MANAGEMENT FUNCTIONS
+  // ==================================================================================
+  const addClass = () => {
+    if (!currentClass.name?.trim() || !currentClass.gradeId) {
+      setError('Please provide a class name and select a grade.');
+      nasaLog('WARN', MODULE_TAG, 'Attempted to add class with missing information.', { currentClass });
       return;
     }
-    
-    try {
-      setIsLoading(true);
-      
-      // Here you would typically save learners to your backend
-      // For now, we'll simulate an API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Navigate to next screen with learner data
-      navigation.navigate('SendInvites', {
-        learnerIds: learners.map(learner => learner.id),
-        gradeIds: route.params?.gradeIds || [],
-        learnersUploaded: true,
-      });
-      
-    } catch (error) {
-      console.error('Error proceeding to next screen:', error);
-      Alert.alert(
-        'Error',
-        'Failed to save learner data. Please try again.',
-        [{ text: 'OK' }]
-      );
-    } finally {
-      setIsLoading(false);
+
+    const newClass: SchoolClass = {
+      id: generateClassId(),
+      name: currentClass.name.trim(),
+      gradeId: currentClass.gradeId,
+      description: currentClass.description?.trim(),
+      teacher: currentClass.teacher?.trim(),
+    };
+
+    setClasses(prev => [...prev, newClass]);
+    setCurrentClass({
+      name: '',
+      gradeId: availableGrades[0]?.id || '',
+      description: '',
+      teacher: '',
+    });
+    clearErrors();
+    nasaLog('INFO', MODULE_TAG, 'New class added.', { newClass });
+  };
+
+  const applyClassTemplate = (templateKey: string, gradeId: string) => {
+    const template = CLASS_TEMPLATES[templateKey as keyof typeof CLASS_TEMPLATES];
+    if (!template) {
+      nasaLog('WARN', MODULE_TAG, 'Invalid class template key provided.', { templateKey });
+      return;
     }
-  }, [learners, navigation, route.params]);
-  
-  // ============================================================================
-  // RENDER FUNCTIONS
-  // ============================================================================
-  
-  /**
-   * Renders the upload mode selection
-   */
-  const renderModeSelection = () => (
-    <View style={styles.modeSelectionSection}>
+
+    const grade = availableGrades.find(g => g.id === gradeId);
+    if (!grade) {
+      setError('Please select a grade before applying a template.');
+      nasaLog('WARN', MODULE_TAG, 'Attempted to apply class template without selecting a grade.', { gradeId });
+      return;
+    }
+
+    const newClasses: SchoolClass[] = template.map(templateClass => ({
+      id: generateClassId(),
+      name: `${grade.name} ${templateClass.name}`,
+      description: templateClass.description,
+      gradeId: grade.id,
+    }));
+
+    setClasses(prev => [...prev, ...newClasses]);
+    clearErrors();
+    nasaLog('INFO', MODULE_TAG, 'Class template applied.', { templateKey, gradeId, newClassesCount: newClasses.length });
+  };
+
+  // ==================================================================================
+  // LEARNER MANAGEMENT FUNCTIONS
+  // ==================================================================================
+  const addSingleLearner = () => {
+    if (!currentLearner.firstName || !currentLearner.lastName || !currentLearner.email) {
+      setError('Please fill in all required fields (First Name, Last Name, Email).');
+      nasaLog('WARN', MODULE_TAG, 'Attempted to add single learner with missing required fields.', { currentLearner });
+      return;
+    }
+
+    const newLearner: Learner = {
+      id: generateLearnerId(),
+      firstName: currentLearner.firstName.trim(),
+      lastName: currentLearner.lastName?.trim() || '',
+      email: currentLearner.email.trim(),
+      phoneNumber: currentLearner.phoneNumber?.trim(),
+      gradeId: currentLearner.gradeId || '',
+      classId: currentLearner.classId,
+      studentId: currentLearner.studentId?.trim(),
+      notes: currentLearner.notes?.trim(),
+    };
+
+    setLearners(prev => [...prev, newLearner]);
+    setCurrentLearner({
+      firstName: '',
+      lastName: '',
+      email: '',
+      phoneNumber: '',
+      gradeId: '',
+      classId: '',
+      studentId: '',
+      notes: '',
+    });
+    clearErrors();
+    nasaLog('INFO', MODULE_TAG, 'Single learner added.', { learnerId: newLearner.id, email: newLearner.email });
+
+    // Focus on first name input for next entry
+    firstNameInputRef.current?.focus();
+  };
+
+  const removeLearner = (learnerId: string) => {
+    setLearners(prev => prev.filter(learner => learner.id !== learnerId));
+    nasaLog('INFO', MODULE_TAG, 'Learner removed.', { learnerId });
+  };
+
+  // ==================================================================================
+  // BULK UPLOAD FUNCTIONS (Manual Fetch with FormData)
+  // ==================================================================================
+  const handleBulkUpload = async () => {
+    nasaLog('INFO', MODULE_TAG, 'Initiating bulk learner upload process via manual fetch.');
+    setUploading(true);
+    setUploadStatus('Selecting file...');
+    clearErrors();
+
+    try {
+      // Validate grade selection
+      const selectedGrade = availableGrades.find(g => g.id === currentLearner.gradeId);
+      if (!selectedGrade) {
+        setError('Please select a grade to associate the uploaded learners with.');
+        setUploadStatus('Upload cancelled: No grade selected.');
+        nasaLog('WARN', MODULE_TAG, 'Bulk upload aborted: No grade selected for association.');
+        setUploading(false);
+        return;
+      }
+
+      // Pick document
+      const res = await DocumentPicker.pickSingle({
+        type: [DocumentPicker.types.xlsx, DocumentPicker.types.xls],
+        copyTo: 'cachesDirectory', // Copies file to a temp location accessible by URI
+      });
+
+      nasaLog('DEBUG', MODULE_TAG, 'Document picker result.', {
+        uri: res.uri,
+        name: res.name,
+        type: res.type,
+        size: res.size
+      });
+
+      if (!res.uri) {
+        nasaLog('INFO', MODULE_TAG, 'Document picker cancelled by user.');
+        setUploadStatus('File selection cancelled.');
+        setUploading(false);
+        return;
+      }
+
+      // Validate file using the helper function
+      const validation = validateUploadFile(res);
+      if (!validation.isValid) {
+        setError(validation.error || 'Invalid file selected.');
+        setUploadStatus('Upload cancelled: Invalid file.');
+        nasaLog('WARN', MODULE_TAG, 'File validation failed.', { error: validation.error });
+        setUploading(false);
+        return;
+      }
+
+      setUploadStatus(`Preparing file: ${res.name}...`);
+
+      // Construct FormData for GraphQL multipart request
+      const formData = new FormData();
+
+      // Operations part (GraphQL query and variables)
+      formData.append('operations', JSON.stringify({
+        query: UPLOAD_LEARNERS.loc?.source.body, // Get the raw GraphQL query string
+        variables: {
+          file: null, // Placeholder for the file, will be mapped below
+          gradeId: selectedGrade.id,
+        }
+      }));
+
+      // Map part (tells the server how to map files to variables)
+      formData.append('map', JSON.stringify({
+        '0': ['variables.file'], // '0' refers to the index of the file in the subsequent parts
+      }));
+
+      // File part (the actual file data)
+      formData.append('0', {
+        uri: res.uri,
+        name: res.name || 'upload.xlsx',
+        type: res.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        // size: res.size, // Size is optional for FormData, but good for debugging
+      });
+
+      nasaLog('INFO', MODULE_TAG, 'Attempting to upload file via fetch to GraphQL endpoint.', {
+        filename: res.name,
+        fileType: res.type,
+        fileSize: res.size,
+        gradeId: selectedGrade.id,
+      });
+
+      setUploadStatus(`Uploading ${res.name}...`);
+
+      // Get auth token from Apollo Client's current state
+      const { isAuthenticated, token } = getCurrentTokenState(); // Destructure token here
+      let headers: HeadersInit = {
+        'Content-Type': 'multipart/form-data', // Important for file uploads
+      };
+
+      if (isAuthenticated && token) { // Check if token exists
+           headers = {
+             ...headers,
+             'Authorization': `Bearer ${token}`,
+           };
+      } else {
+         nasaLog('WARN', MODULE_TAG, 'Authentication token not available for file upload, proceeding without it.');
+      }
+
+      // Perform the fetch call
+      const response = await fetch(GRAPHQL_ENDPOINT, {
+        method: 'POST',
+        headers: headers,
+        body: formData,
+      });
+
+      const responseJson: UploadLearnersResponse = await response.json();
+
+      if (response.ok && responseJson.uploadLearners) {
+        // Handle successful GraphQL response
+        const result: UploadLearnersResult = responseJson.uploadLearners;
+        nasaLog('INFO', MODULE_TAG, 'GraphQL mutation response received.', { result });
+        setUploadStatus(formatUploadResult(result));
+
+        if (result.errors && result.errors.length > 0) {
+          setErrorMessages(result.errors);
+        } else {
+          setErrorMessages([]);
+        }
+
+        if (result.successfulLearners) {
+          const mappedLearners: Learner[] = result.successfulLearners.map((learner: SuccessfulLearner) => ({
+            id: learner.id,
+            firstName: learner.firstName,
+            lastName: learner.lastName,
+            email: learner.email,
+            phoneNumber: learner.phoneNumber,
+            gradeId: learner.gradeId,
+            classId: learner.classId,
+            studentId: learner.accessionNumber,
+          }));
+          setLearners(prev => [...prev, ...mappedLearners]);
+        }
+      } else {
+        // Handle HTTP errors or GraphQL errors not caught by Apollo Client's onError link
+        const errorDetails = responseJson.errors || [{ message: 'Unknown GraphQL error' }];
+        nasaLog('ERROR', MODULE_TAG, 'GraphQL response indicates error.', {
+          httpStatus: response.status,
+          responseBody: responseJson,
+          errorDetails
+        });
+        const errorMessage = defaultUploadLearnersErrorHandler({ graphQLErrors: errorDetails, networkError: null });
+        setUploadStatus(`❌ Upload failed: ${errorMessage}`);
+        setErrorMessages(extractUploadErrors({ graphQLErrors: errorDetails, networkError: null }));
+      }
+
+    } catch (err: any) {
+      if (DocumentPicker.isCancel(err)) {
+        nasaLog('INFO', MODULE_TAG, 'Document picker cancelled by user.', { error: err.message });
+        setUploadStatus('File selection cancelled.');
+      } else {
+        nasaLog('ERROR', MODULE_TAG, 'Error during bulk upload process.', {
+          errorMessage: err.message,
+          stack: err.stack,
+          errorObject: err,
+        });
+        const errorMessage = defaultUploadLearnersErrorHandler(err);
+        setUploadStatus(`❌ Upload failed: ${errorMessage}`);
+        setErrorMessages(extractUploadErrors(err));
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // ==================================================================================
+  // UI COMPONENTS
+  // ==================================================================================
+  const AssignmentModeSelector = () => (
+    <View style={styles.assignmentModeSection}>
+      <Text style={styles.sectionTitle}>Assignment Method</Text>
+      <View style={styles.modeButtonContainer}>
+        <TouchableOpacity
+          style={[
+            styles.modeButton,
+            assignmentMode === AssignmentMode.GRADE && styles.modeButtonSelected,
+          ]}
+          onPress={() => {
+            setAssignmentMode(AssignmentMode.GRADE);
+            nasaLog('DEBUG', MODULE_TAG, 'Assignment mode changed to GRADE.');
+          }}
+        >
+          <Text style={[
+            styles.modeButtonText,
+            assignmentMode === AssignmentMode.GRADE && styles.modeButtonTextSelected,
+          ]}>
+            By Grade
+          </Text>
+          <Text style={[
+            styles.modeButtonDescription,
+            assignmentMode === AssignmentMode.GRADE && styles.modeButtonDescriptionSelected,
+          ]}>
+            Assign to entire grade
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.modeButton,
+            assignmentMode === AssignmentMode.CLASS && styles.modeButtonSelected,
+          ]}
+          onPress={() => {
+            setAssignmentMode(AssignmentMode.CLASS);
+            nasaLog('DEBUG', MODULE_TAG, 'Assignment mode changed to CLASS.');
+          }}
+        >
+          <Text style={[
+            styles.modeButtonText,
+            assignmentMode === AssignmentMode.CLASS && styles.modeButtonTextSelected,
+          ]}>
+            By Class
+          </Text>
+          <Text style={[
+            styles.modeButtonDescription,
+            assignmentMode === AssignmentMode.CLASS && styles.modeButtonDescriptionSelected,
+          ]}>
+            Assign to specific class
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  const ClassManager = () => (
+    <View style={styles.classManagementSection}>
+      <Text style={styles.sectionTitle}>Manage Classes</Text>
+
+      <View style={styles.inputRow}>
+        <View style={[styles.inputContainer, { flex: 1, marginRight: 8 }]}>
+          <Text style={styles.inputLabel}>Class Name *</Text>
+          <TextInput
+            style={styles.textInput}
+            value={currentClass.name || ''}
+            onChangeText={(text) => setCurrentClass(prev => ({ ...prev, name: text }))}
+            placeholder="Enter class name"
+          />
+        </View>
+
+        <View style={[styles.inputContainer, { flex: 1, marginLeft: 8 }]}>
+          <Text style={styles.inputLabel}>Grade *</Text>
+          <TouchableOpacity
+            style={styles.dropdown}
+            onPress={() => setShowGradeDropdown(!showGradeDropdown)}
+          >
+            <Text style={styles.dropdownText}>
+              {availableGrades.find(g => g.id === currentClass.gradeId)?.name || 'Select Grade'}
+            </Text>
+          </TouchableOpacity>
+          {showGradeDropdown && (
+            <View style={styles.gradeDropdownContainer}>
+              {availableGrades.map(grade => (
+                <TouchableOpacity
+                  key={grade.id}
+                  style={styles.gradeDropdownOption}
+                  onPress={() => {
+                    setCurrentClass(prev => ({ ...prev, gradeId: grade.id }));
+                    setShowGradeDropdown(false);
+                    nasaLog('DEBUG', MODULE_TAG, 'Selected grade for class creation.', { gradeId: grade.id });
+                  }}
+                >
+                  <Text>{grade.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </View>
+      </View>
+
+      <Text style={styles.subSectionTitle}>Class Templates</Text>
+      <View style={styles.templateContainer}>
+        {Object.keys(CLASS_TEMPLATES).map(templateKey => (
+          <TouchableOpacity
+            key={templateKey}
+            style={styles.templateButton}
+            onPress={() => {
+              if (currentClass.gradeId) {
+                applyClassTemplate(templateKey, currentClass.gradeId);
+              } else {
+                setError('Please select a grade first before applying a template.');
+                nasaLog('WARN', MODULE_TAG, 'Attempted to apply class template without selected grade.');
+              }
+            }}
+          >
+            <Text style={styles.templateButtonText}>{templateKey.replace('_', ' ')}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <TouchableOpacity
+        style={styles.addClassButton}
+        onPress={addClass}
+      >
+        <Text style={styles.addClassButtonText}>Add Class</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const UploadModeSelector = () => (
+    <View style={styles.modeSection}>
       <Text style={styles.sectionTitle}>Upload Method</Text>
-      <Text style={styles.sectionDescription}>
-        Choose how you want to add learners to your system
-      </Text>
-      
       <View style={styles.modeButtonContainer}>
         <TouchableOpacity
           style={[
             styles.modeButton,
             uploadMode === UploadMode.SINGLE && styles.modeButtonSelected,
           ]}
-          onPress={() => setUploadMode(UploadMode.SINGLE)}
-          accessibilityRole="button"
-          accessibilityLabel="Single entry mode"
-          accessibilityHint="Add learners one at a time using a form"
+          onPress={() => {
+            setUploadMode(UploadMode.SINGLE);
+            nasaLog('DEBUG', MODULE_TAG, 'Upload mode changed to SINGLE.');
+          }}
         >
-          <Text
-            style={[
-              styles.modeButtonText,
-              uploadMode === UploadMode.SINGLE && styles.modeButtonTextSelected,
-            ]}
-          >
+          <Text style={[
+            styles.modeButtonText,
+            uploadMode === UploadMode.SINGLE && styles.modeButtonTextSelected,
+          ]}>
             Single Entry
           </Text>
-          <Text
-            style={[
-              styles.modeButtonDescription,
-              uploadMode === UploadMode.SINGLE && styles.modeButtonDescriptionSelected,
-            ]}
-          >
-            Add learners individually
-          </Text>
         </TouchableOpacity>
-        
+
         <TouchableOpacity
           style={[
             styles.modeButton,
             uploadMode === UploadMode.BULK && styles.modeButtonSelected,
           ]}
-          onPress={() => setUploadMode(UploadMode.BULK)}
-          accessibilityRole="button"
-          accessibilityLabel="Bulk upload mode"
-          accessibilityHint="Upload multiple learners using a CSV or Excel file"
+          onPress={() => {
+            setUploadMode(UploadMode.BULK);
+            nasaLog('DEBUG', MODULE_TAG, 'Upload mode changed to BULK.');
+          }}
         >
-          <Text
-            style={[
-              styles.modeButtonText,
-              uploadMode === UploadMode.BULK && styles.modeButtonTextSelected,
-            ]}
-          >
+          <Text style={[
+            styles.modeButtonText,
+            uploadMode === UploadMode.BULK && styles.modeButtonTextSelected,
+          ]}>
             Bulk Upload
-          </Text>
-          <Text
-            style={[
-              styles.modeButtonDescription,
-              uploadMode === UploadMode.BULK && styles.modeButtonDescriptionSelected,
-            ]}
-          >
-            Upload CSV/Excel file
           </Text>
         </TouchableOpacity>
       </View>
     </View>
   );
-  
-  /**
-   * Renders the single learner entry form
-   */
-  const renderSingleEntryForm = () => {
-    if (uploadMode !== UploadMode.SINGLE) return null;
-    
-    return (
-      <View style={styles.singleEntrySection}>
-        <Text style={styles.sectionTitle}>Add Learner</Text>
-        
-        {/* First Name Input */}
-        <View style={styles.inputContainer}>
+
+  const GradeClassSelector = () => (
+    <View style={styles.inputContainer}>
+      <Text style={styles.inputLabel}>
+        {assignmentMode === AssignmentMode.GRADE ? 'Grade Assignment *' : 'Class Assignment *'}
+      </Text>
+
+      {assignmentMode === AssignmentMode.GRADE ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={styles.gradeSelectionContainer}>
+            {availableGrades.map((grade) => (
+              <TouchableOpacity
+                key={grade.id}
+                style={[
+                  styles.gradeButton,
+                  currentLearner.gradeId === grade.id && styles.gradeButtonSelected,
+                ]}
+                onPress={() => {
+                  setCurrentLearner(prev => ({ ...prev, gradeId: grade.id }));
+                  nasaLog('DEBUG', MODULE_TAG, 'Selected grade for learner assignment.', { gradeId: grade.id });
+                }}
+              >
+                <Text
+                  style={[
+                    styles.gradeButtonText,
+                    currentLearner.gradeId === grade.id && styles.gradeButtonTextSelected,
+                  ]}
+                >
+                  {grade.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </ScrollView>
+      ) : (
+        <View>
+          <TouchableOpacity
+            style={styles.dropdown}
+            onPress={() => setShowClassDropdown(!showClassDropdown)}
+          >
+            <Text style={styles.dropdownText}>
+              {classes.find(c => c.id === currentLearner.classId)?.name || 'Select Class'}
+            </Text>
+          </TouchableOpacity>
+          {showClassDropdown && (
+            <View style={styles.classDropdownContainer}>
+              {classes.map(cls => (
+                <TouchableOpacity
+                  key={cls.id}
+                  style={styles.classDropdownOption}
+                  onPress={() => {
+                    setCurrentLearner(prev => ({
+                      ...prev,
+                      classId: cls.id,
+                      gradeId: cls.gradeId
+                    }));
+                    setShowClassDropdown(false);
+                    nasaLog('DEBUG', MODULE_TAG, 'Selected class for learner assignment.', { classId: cls.id, gradeId: cls.gradeId });
+                  }}
+                >
+                  <Text>{cls.name}</Text>
+                  <Text style={styles.classGradeText}>
+                    {availableGrades.find(g => g.id === cls.gradeId)?.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+
+  const SingleLearnerForm = () => (
+    <View style={styles.formSection}>
+      <Text style={styles.sectionTitle}>Add Single Learner</Text>
+
+      <View style={styles.inputRow}>
+        <View style={[styles.inputContainer, { flex: 1, marginRight: 8 }]}>
           <Text style={styles.inputLabel}>First Name *</Text>
           <TextInput
             ref={firstNameInputRef}
@@ -874,18 +711,12 @@ Bob,Johnson,bob.johnson@example.com,,Grade 1`;
             value={currentLearner.firstName || ''}
             onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, firstName: text }))}
             placeholder="Enter first name"
-            placeholderTextColor="#999999"
-            maxLength={50}
             returnKeyType="next"
             onSubmitEditing={() => lastNameInputRef.current?.focus()}
-            accessibilityLabel="First name"
-            accessibilityHint="Enter the learner's first name"
-            blurOnSubmit={false}
           />
         </View>
-        
-        {/* Last Name Input */}
-        <View style={styles.inputContainer}>
+
+        <View style={[styles.inputContainer, { flex: 1, marginLeft: 8 }]}>
           <Text style={styles.inputLabel}>Last Name *</Text>
           <TextInput
             ref={lastNameInputRef}
@@ -893,863 +724,626 @@ Bob,Johnson,bob.johnson@example.com,,Grade 1`;
             value={currentLearner.lastName || ''}
             onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, lastName: text }))}
             placeholder="Enter last name"
-            placeholderTextColor="#999999"
-            maxLength={50}
             returnKeyType="next"
             onSubmitEditing={() => emailInputRef.current?.focus()}
-            accessibilityLabel="Last name"
-            accessibilityHint="Enter the learner's last name"
-            blurOnSubmit={false}
           />
         </View>
-        
-        {/* Email Input */}
-        <View style={styles.inputContainer}>
-          <Text style={styles.inputLabel}>Email Address *</Text>
-          <TextInput
-            ref={emailInputRef}
-            style={styles.textInput}
-            value={currentLearner.email || ''}
-            onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, email: text }))}
-            placeholder="Enter email address"
-            placeholderTextColor="#999999"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            returnKeyType="next"
-            onSubmitEditing={() => phoneInputRef.current?.focus()}
-            accessibilityLabel="Email address"
-            accessibilityHint="Enter the learner's email address"
-            blurOnSubmit={false}
-          />
-        </View>
-        
-        {/* Phone Number Input */}
-        <View style={styles.inputContainer}>
-          <Text style={styles.inputLabel}>Phone Number (Optional)</Text>
-          <TextInput
-            ref={phoneInputRef}
-            style={styles.textInput}
-            value={currentLearner.phoneNumber || ''}
-            onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, phoneNumber: text }))}
-            placeholder="Enter phone number"
-            placeholderTextColor="#999999"
-            keyboardType="phone-pad"
-            returnKeyType="done"
-            accessibilityLabel="Phone number"
-            accessibilityHint="Optional phone number for SMS invitations"
-          />
-        </View>
-        
-        {/* Grade Selection */}
-        <View style={styles.inputContainer}>
-          <Text style={styles.inputLabel}>Grade Assignment *</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={styles.gradeSelectionContainer}>
-              {availableGrades.map((grade) => (
-                <TouchableOpacity
-                  key={grade.id}
-                  style={[
-                    styles.gradeButton,
-                    currentLearner.gradeId === grade.id && styles.gradeButtonSelected,
-                  ]}
-                  onPress={() => setCurrentLearner(prev => ({ ...prev, gradeId: grade.id }))}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Select ${grade.name}`}
-                  accessibilityState={{ selected: currentLearner.gradeId === grade.id }}
-                >
-                  <Text
-                    style={[
-                      styles.gradeButtonText,
-                      currentLearner.gradeId === grade.id && styles.gradeButtonTextSelected,
-                    ]}
-                  >
-                    {grade.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </ScrollView>
-        </View>
-        
-        {/* Add Learner Button */}
-        <TouchableOpacity
-          style={[
-            styles.addButton,
-            (!currentLearner.firstName || !currentLearner.lastName || !currentLearner.email || isLoading) && styles.addButtonDisabled,
-          ]}
-          onPress={addSingleLearner}
-          disabled={!currentLearner.firstName || !currentLearner.lastName || !currentLearner.email || isLoading}
-          accessibilityRole="button"
-          accessibilityLabel="Add learner"
-          accessibilityHint="Adds the learner to your list"
-          accessibilityState={{ disabled: !currentLearner.firstName || !currentLearner.lastName || !currentLearner.email || isLoading }}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <Text style={styles.addButtonText}>Add Learner</Text>
-          )}
-        </TouchableOpacity>
       </View>
-    );
-  };
-  
-  /**
-   * Renders the bulk upload section
-   */
-  const renderBulkUploadSection = () => {
-    if (uploadMode !== UploadMode.BULK) return null;
-    
-    return (
-      <View style={styles.bulkUploadSection}>
-        <Text style={styles.sectionTitle}>Bulk Upload</Text>
-        <Text style={styles.sectionDescription}>
-          Upload a CSV or Excel file with learner data. The file should include
-          columns for firstname, lastname, email, and optionally phone, grade, studentid, and notes.
+
+      <View style={styles.inputContainer}>
+        <Text style={styles.inputLabel}>Email *</Text>
+        <TextInput
+          ref={emailInputRef}
+          style={styles.textInput}
+          value={currentLearner.email || ''}
+          onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, email: text }))}
+          placeholder="Enter email address"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          returnKeyType="next"
+          onSubmitEditing={() => phoneInputRef.current?.focus()}
+        />
+      </View>
+
+      <View style={styles.inputContainer}>
+        <Text style={styles.inputLabel}>Phone Number</Text>
+        <TextInput
+          ref={phoneInputRef}
+          style={styles.textInput}
+          value={currentLearner.phoneNumber || ''}
+          onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, phoneNumber: text }))}
+          placeholder="Enter phone number"
+          keyboardType="phone-pad"
+          returnKeyType="done"
+        />
+      </View>
+
+      <View style={styles.inputContainer}>
+        <Text style={styles.inputLabel}>Student ID</Text>
+        <TextInput
+          style={styles.textInput}
+          value={currentLearner.studentId || ''}
+          onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, studentId: text }))}
+          placeholder="Enter student ID (optional)"
+        />
+      </View>
+
+      <View style={styles.inputContainer}>
+        <Text style={styles.inputLabel}>Notes</Text>
+        <TextInput
+          style={[styles.textInput, styles.textArea]}
+          value={currentLearner.notes || ''}
+          onChangeText={(text) => setCurrentLearner(prev => ({ ...prev, notes: text }))}
+          placeholder="Enter any additional notes"
+          multiline
+          numberOfLines={3}
+        />
+      </View>
+
+      <GradeClassSelector />
+
+      <TouchableOpacity
+        style={styles.addLearnerButton}
+        onPress={addSingleLearner}
+      >
+        <Text style={styles.addLearnerButtonText}>Add Learner</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const BulkUploadForm = () => (
+    <View style={styles.formSection}>
+      <Text style={styles.sectionTitle}>Bulk Upload Learners</Text>
+
+      <View style={styles.uploadInstructions}>
+        <Text style={styles.instructionText}>
+          Upload an Excel file (.xlsx or .xls) with learner information. The file should contain columns for:
         </Text>
-        
-        <TouchableOpacity
-          style={styles.uploadButton}
-          onPress={handleFileUpload}
-          accessibilityRole="button"
-          accessibilityLabel="Select file for upload"
-          accessibilityHint="Opens file picker to select CSV or Excel file"
-        >
-          <Text style={styles.uploadButtonText}>Select File</Text>
-          <Text style={styles.uploadButtonSubtext}>
-            Supported formats: {SUPPORTED_FILE_TYPES.join(', ')}
-          </Text>
-        </TouchableOpacity>
-        
-        {/* Upload Progress */}
-        {isLoading && uploadProgress > 0 && (
-          <View style={styles.progressContainer}>
-            <Text style={styles.progressText}>
-              Uploading... {Math.round(uploadProgress)}%
-            </Text>
-            <View style={styles.progressBar}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  { width: `${uploadProgress}%` },
-                ]}
-              />
-            </View>
+        <Text style={styles.instructionItem}>• First Name</Text>
+        <Text style={styles.instructionItem}>• Last Name</Text>
+        <Text style={styles.instructionItem}>• Email</Text>
+        <Text style={styles.instructionItem}>• Phone Number (optional)</Text>
+        <Text style={styles.instructionItem}>• Student ID (optional)</Text>
+      </View>
+
+      <GradeClassSelector />
+
+      <TouchableOpacity
+        style={[styles.bulkUploadButton, uploading && styles.bulkUploadButtonDisabled]}
+        onPress={handleBulkUpload}
+        disabled={uploading || !currentLearner.gradeId} // Disable if uploading or no grade selected
+      >
+        {uploading ? (
+          <View style={styles.uploadingContainer}>
+            <ActivityIndicator size="small" color="#fff" />
+            <Text style={styles.bulkUploadButtonText}>Uploading...</Text>
           </View>
+        ) : (
+          <Text style={styles.bulkUploadButtonText}>Select Excel File</Text>
         )}
-      </View>
-    );
-  };
-  
-  /**
-   * Renders the learners list
-   */
-  const renderLearnersList = () => {
-    if (learners.length === 0) {
-      return (
-        <View style={styles.emptyStateContainer}>
-          <Text style={styles.emptyStateText}>
-            No learners added yet. Use the form above or bulk upload to add learners.
-          </Text>
+      </TouchableOpacity>
+
+      {uploadStatus !== '' && (
+        <View style={styles.uploadStatusContainer}>
+          <Text style={styles.uploadStatusText}>{uploadStatus}</Text>
         </View>
-      );
-    }
-    
-    return (
-      <View style={styles.learnersListSection}>
-        <Text style={styles.sectionTitle}>
-          Added Learners ({learners.length})
-        </Text>
-        
+      )}
+    </View>
+  );
+
+  const ErrorDisplay = () => (
+    errorMessages.length > 0 && (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorTitle}>Errors:</Text>
+        {errorMessages.map((error, index) => (
+          <Text key={index} style={styles.errorText}>• {error}</Text>
+        ))}
+      </View>
+    )
+  );
+
+  const LearnersList = () => (
+    <View style={styles.learnersListSection}>
+      <Text style={styles.sectionTitle}>Added Learners ({learners.length})</Text>
+
+      {learners.length === 0 ? (
+        <Text style={styles.emptyListText}>No learners added yet.</Text>
+      ) : (
         <FlatList
           data={learners}
           keyExtractor={(item) => item.id}
-          renderItem={({ item: learner }) => (
+          renderItem={({ item }) => (
             <View style={styles.learnerItem}>
-              <View style={styles.learnerItemContent}>
-                <Text style={styles.learnerItemName}>
-                  {learner.firstName} {learner.lastName}
-                </Text>
-                <Text style={styles.learnerItemEmail}>{learner.email}</Text>
-                {learner.phoneNumber && (
-                  <Text style={styles.learnerItemPhone}>{learner.phoneNumber}</Text>
-                )}
-                <Text style={styles.learnerItemGrade}>
-                  Grade: {availableGrades.find(g => g.id === learner.gradeId)?.name || 'Unknown'}
-                </Text>
+              <View style={styles.learnerInfo}>
+                <Text style={styles.learnerName}>{item.firstName} {item.lastName}</Text>
+                <Text style={styles.learnerDetail}>Email: {item.email}</Text>
+                {item.phoneNumber && <Text style={styles.learnerDetail}>Phone: {item.phoneNumber}</Text>}
+                <Text style={styles.learnerDetail}>Grade: {availableGrades.find(g => g.id === item.gradeId)?.name}</Text>
+                {item.classId && <Text style={styles.learnerDetail}>Class: {classes.find(c => c.id === item.classId)?.name}</Text>}
               </View>
-              
               <TouchableOpacity
-                style={styles.removeButton}
-                onPress={() => removeLearner(learner.id)}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${learner.firstName} ${learner.lastName}`}
-                accessibilityHint="Removes this learner from the list"
+                style={styles.removeLearnerButton}
+                onPress={() => removeLearner(item.id)}
               >
-                <Text style={styles.removeButtonText}>Remove</Text>
+                <Text style={styles.removeLearnerButtonText}>Remove</Text>
               </TouchableOpacity>
             </View>
           )}
-          scrollEnabled={false}
+          ListFooterComponent={
+            <TouchableOpacity
+              style={styles.proceedButton}
+              onPress={() => {
+                // In a real application, you'd likely dispatch another mutation here
+                // to persist these learners if they were added via "Single Entry" mode,
+                // or navigate to the next step.
+                nasaLog('INFO', MODULE_TAG, 'Submitting all added learners.', { count: learners.length });
+                // Replaced Alert.alert with a more controlled message or navigation
+                setUploadStatus(`Successfully processed ${learners.length} learners!`);
+                setLearners([]); // Clear the list after submission or navigation
+                setErrorMessages([]); // Clear any previous errors
+              }}
+              disabled={learners.length === 0}
+            >
+              <Text style={styles.proceedButtonText}>Submit All Learners</Text>
+            </TouchableOpacity>
+          }
         />
-      </View>
-    );
-  };
-  
-  /**
-   * Renders error messages
-   */
-  const renderErrorMessages = () => {
-    if (errorMessages.length === 0) return null;
-    
-    return (
-      <View style={styles.errorContainer}>
-        {errorMessages.map((error, index) => (
-          <Text
-            key={index}
-            style={styles.errorText}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-          >
-            • {error}
-          </Text>
-        ))}
-      </View>
-    );
-  };
-  
-  /**
-   * Renders the continue button
-   */
-  const renderContinueButton = () => (
-    <TouchableOpacity
-      style={[
-        styles.continueButton,
-        (learners.length === 0 || isLoading) && styles.continueButtonDisabled,
-      ]}
-      onPress={proceedToNextScreen}
-      disabled={learners.length === 0 || isLoading}
-      accessibilityRole="button"
-      accessibilityLabel="Continue to send invites"
-      accessibilityHint="Proceeds to the next step in the onboarding process"
-      accessibilityState={{ disabled: learners.length === 0 || isLoading }}
-    >
-      {isLoading ? (
-        <ActivityIndicator color="#FFFFFF" size="small" />
-      ) : (
-        <Text style={styles.continueButtonText}>
-          Continue to Send Invites
-        </Text>
       )}
-    </TouchableOpacity>
+    </View>
   );
-  
-  /**
-   * Renders the data preview modal
-   */
-  const renderPreviewModal = () => (
-    <Modal
-      visible={isPreviewModalVisible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={() => setIsPreviewModalVisible(false)}
-    >
-      <View style={styles.modalContainer}>
-        <View style={styles.modalHeader}>
-          <Text style={styles.modalTitle}>Preview Upload Data</Text>
-          <TouchableOpacity
-            style={styles.modalCloseButton}
-            onPress={() => setIsPreviewModalVisible(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Close preview"
-          >
-            <Text style={styles.modalCloseButtonText}>Close</Text>
-          </TouchableOpacity>
-        </View>
-        
-        {validationResults && (
-          <View style={styles.validationSummary}>
-            <Text style={styles.validationSummaryTitle}>Validation Summary</Text>
-            <Text style={styles.validationSummaryText}>
-              Valid Records: {validationResults.validRecords}
-            </Text>
-            <Text style={styles.validationSummaryText}>
-              Invalid Records: {validationResults.invalidRecords}
-            </Text>
-            
-            {validationResults.errors.length > 0 && (
-              <View style={styles.validationErrors}>
-                <Text style={styles.validationErrorsTitle}>Errors:</Text>
-                {validationResults.errors.map((error, index) => (
-                  <Text key={index} style={styles.validationErrorText}>
-                    • {error}
-                  </Text>
-                ))}
-              </View>
-            )}
-            
-            {validationResults.warnings.length > 0 && (
-              <View style={styles.validationWarnings}>
-                <Text style={styles.validationWarningsTitle}>Warnings:</Text>
-                {validationResults.warnings.map((warning, index) => (
-                  <Text key={index} style={styles.validationWarningText}>
-                    • {warning}
-                  </Text>
-                ))}
-              </View>
-            )}
-          </View>
-        )}
-        
-        <ScrollView style={styles.modalContent}>
-          {parsedData.map((learner, index) => (
-            <View key={index} style={styles.previewItem}>
-              <Text style={styles.previewItemTitle}>
-                {learner.firstName} {learner.lastName}
-              </Text>
-              <Text style={styles.previewItemText}>Email: {learner.email}</Text>
-              {learner.phoneNumber && (
-                <Text style={styles.previewItemText}>Phone: {learner.phoneNumber}</Text>
-              )}
-              <Text style={styles.previewItemText}>
-                Grade: {availableGrades.find(g => g.id === learner.gradeId)?.name || 'Default'}
-              </Text>
-            </View>
-          ))}
-        </ScrollView>
-        
-        <View style={styles.modalFooter}>
-          <TouchableOpacity
-            style={[
-              styles.modalConfirmButton,
-              (!validationResults?.isValid || isLoading) && styles.modalConfirmButtonDisabled,
-            ]}
-            onPress={processBulkUpload}
-            disabled={!validationResults?.isValid || isLoading}
-            accessibilityRole="button"
-            accessibilityLabel="Confirm upload"
-            accessibilityState={{ disabled: !validationResults?.isValid || isLoading }}
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
-            ) : (
-              <Text style={styles.modalConfirmButtonText}>
-                Upload {validationResults?.validRecords || 0} Learners
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-    </Modal>
-  );
-  
-  // ============================================================================
+
+
+  // ==================================================================================
   // MAIN RENDER
-  // ============================================================================
-  
+  // ==================================================================================
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollViewContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Header Section */}
-        <View style={styles.headerSection}>
-          <Text style={styles.headerTitle}>Upload Learners</Text>
-          <Text style={styles.headerDescription}>
-            Add learners to your system using individual entry or bulk upload.
-            All learners will be assigned to the grades you created in the previous step.
-          </Text>
-        </View>
-        
-        {/* Mode Selection */}
-        {renderModeSelection()}
-        
-        {/* Error Messages */}
-        {renderErrorMessages()}
-        
-        {/* Single Entry Form */}
-        {renderSingleEntryForm()}
-        
-        {/* Bulk Upload Section */}
-        {renderBulkUploadSection()}
-        
-        {/* Learners List */}
-        {renderLearnersList()}
-        
-        {/* Continue Button */}
-        {renderContinueButton()}
+      <ScrollView contentContainerStyle={styles.scrollViewContent}>
+        <Text style={styles.header}>Upload Learners</Text>
+        <Text style={styles.subHeader}>Efficiently add new students to your school or classes.</Text>
+
+        {/* Class Management Section */}
+        <ClassManager />
+
+        {/* Upload Mode Selector */}
+        <UploadModeSelector />
+
+        <ErrorDisplay />
+
+        {uploadMode === UploadMode.SINGLE && <SingleLearnerForm />}
+        {uploadMode === UploadMode.BULK && <BulkUploadForm />}
+
+        <LearnersList />
+
       </ScrollView>
-      
-      {/* Preview Modal */}
-      {renderPreviewModal()}
     </KeyboardAvoidingView>
   );
 };
 
-/**
- * Stylesheet for UploadLearnersScreen component
- * 
- * These styles implement a consistent design system following
- * accessibility guidelines and responsive design principles.
- */
+// ==================================================================================
+// STYLES
+// ==================================================================================
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F7F9FC', // Light background for the screen
   },
-  
-  scrollView: {
-    flex: 1,
-  },
-  
   scrollViewContent: {
     paddingHorizontal: 20,
-    paddingBottom: 100,
+    paddingVertical: 25,
+    paddingBottom: 100, // Ensure space for keyboard
   },
-  
-  headerSection: {
-    paddingVertical: 24,
+  header: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#2C3E50', // Darker text for headers
+    marginBottom: 10,
+    textAlign: 'center',
   },
-  
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#1C1C1E',
-    marginBottom: 8,
-  },
-  
-  headerDescription: {
+  subHeader: {
     fontSize: 16,
-    color: '#6C6C70',
-    lineHeight: 24,
+    color: '#7F8C8D', // Lighter grey for sub-headers
+    textAlign: 'center',
+    marginBottom: 30,
   },
-  
   sectionTitle: {
     fontSize: 20,
     fontWeight: '600',
-    color: '#1C1C1E',
-    marginBottom: 8,
+    color: '#34495E',
+    marginBottom: 15,
   },
-  
-  sectionDescription: {
-    fontSize: 14,
-    color: '#6C6C70',
-    lineHeight: 20,
-    marginBottom: 16,
+  // Assignment Mode Selector Styles
+  assignmentModeSection: {
+    backgroundColor: '#ECF0F1', // Light grey background
+    borderRadius: 10,
+    padding: 15,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#BDC3C7',
   },
-  
-  modeSelectionSection: {
-    marginBottom: 32,
-  },
-  
   modeButtonContainer: {
     flexDirection: 'row',
-    gap: 12,
+    justifyContent: 'space-around',
+    marginTop: 10,
   },
-  
   modeButton: {
     flex: 1,
-    padding: 16,
-    backgroundColor: '#F2F2F7',
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#E5E5EA',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#BDC3C7',
+    alignItems: 'center',
+    marginHorizontal: 5,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 3,
   },
-  
   modeButtonSelected: {
-    backgroundColor: '#E3F2FD',
-    borderColor: '#007AFF',
+    borderColor: '#3498DB', // Blue for selected
+    backgroundColor: '#EAF4FA', // Lighter blue background
   },
-  
   modeButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1C1C1E',
-    marginBottom: 4,
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#34495E',
   },
-  
   modeButtonTextSelected: {
-    color: '#007AFF',
+    color: '#3498DB',
   },
-  
   modeButtonDescription: {
-    fontSize: 14,
-    color: '#6C6C70',
+    fontSize: 11,
+    color: '#7F8C8D',
+    textAlign: 'center',
+    marginTop: 3,
   },
-  
   modeButtonDescriptionSelected: {
-    color: '#007AFF',
+    color: '#3498DB',
   },
-  
-  singleEntrySection: {
-    marginBottom: 32,
+
+  // Class Management Section Styles
+  classManagementSection: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 5,
   },
-  
+  inputRow: {
+    flexDirection: 'row',
+    marginBottom: 15,
+  },
   inputContainer: {
-    marginBottom: 16,
+    flex: 1,
   },
-  
   inputLabel: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '500',
-    color: '#1C1C1E',
-    marginBottom: 8,
+    color: '#34495E',
+    marginBottom: 5,
   },
-  
   textInput: {
     borderWidth: 1,
-    borderColor: '#E5E5EA',
+    borderColor: '#BDC3C7',
     borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
     fontSize: 16,
-    color: '#1C1C1E',
-    backgroundColor: '#FFFFFF',
+    color: '#2C3E50',
+    backgroundColor: '#F9F9F9',
   },
-  
-  gradeSelectionContainer: {
-    flexDirection: 'row',
-    gap: 8,
+  textArea: {
+    minHeight: 80,
+    textAlignVertical: 'top',
   },
-  
-  gradeButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: '#F2F2F7',
-    borderRadius: 6,
+  dropdown: {
     borderWidth: 1,
-    borderColor: '#E5E5EA',
+    borderColor: '#BDC3C7',
+    borderRadius: 8,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    backgroundColor: '#F9F9F9',
+    justifyContent: 'center',
   },
-  
-  gradeButtonSelected: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
+  dropdownText: {
+    fontSize: 16,
+    color: '#2C3E50',
   },
-  
-  gradeButtonText: {
-    fontSize: 14,
+  gradeDropdownContainer: {
+    position: 'absolute',
+    top: '100%', // Position below the dropdown button
+    left: 0,
+    right: 0,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BDC3C7',
+    borderRadius: 8,
+    zIndex: 1000, // Ensure it's above other elements
+    maxHeight: 150,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  gradeDropdownOption: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ECF0F1',
+  },
+  classDropdownContainer: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BDC3C7',
+    borderRadius: 8,
+    zIndex: 1000,
+    maxHeight: 200,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  classDropdownOption: {
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ECF0F1',
+  },
+  classGradeText: {
+    fontSize: 12,
+    color: '#7F8C8D',
+    marginTop: 2,
+  },
+  subSectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#34495E',
+    marginBottom: 10,
+    marginTop: 15,
+  },
+  templateContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 15,
+  },
+  templateButton: {
+    backgroundColor: '#D6EAF8', // Light blue
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#A9CCE3',
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  templateButtonText: {
+    fontSize: 13,
+    color: '#2874A6',
     fontWeight: '500',
-    color: '#1C1C1E',
   },
-  
-  gradeButtonTextSelected: {
-    color: '#FFFFFF',
-  },
-  
-  addButton: {
-    backgroundColor: '#007AFF',
+  addClassButton: {
+    backgroundColor: '#2ECC71', // Green
     borderRadius: 8,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-    marginTop: 8,
+    marginTop: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 3,
   },
-  
-  addButtonDisabled: {
-    backgroundColor: '#C7C7CC',
-  },
-  
-  addButtonText: {
+  addClassButtonText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: 'bold',
     color: '#FFFFFF',
   },
-  
-  bulkUploadSection: {
-    marginBottom: 32,
+
+  // Upload Mode Selector Styles (reused from assignment mode)
+  // formSection: {
+  //   backgroundColor: '#FFFFFF',
+  //   borderRadius: 10,
+  //   padding: 20,
+  //   marginBottom: 20,
+  //   borderWidth: 1,
+  //   borderColor: '#E0E0E0',
+  //   shadowColor: '#000',
+  //   shadowOffset: { width: 0, height: 2 },
+  //   shadowOpacity: 0.1,
+  //   shadowRadius: 4,
+  //   elevation: 5,
+  // },
+  // Renamed singleEntrySection to formSection for reusability
+  formSection: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 5,
   },
-  
-  uploadButton: {
-    backgroundColor: '#F2F2F7',
-    borderRadius: 12,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#E5E5EA',
-    borderStyle: 'dashed',
-  },
-  
-  uploadButtonText: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#007AFF',
-    marginBottom: 4,
-  },
-  
-  uploadButtonSubtext: {
-    fontSize: 14,
-    color: '#6C6C70',
-  },
-  
-  progressContainer: {
-    marginTop: 16,
-  },
-  
-  progressText: {
-    fontSize: 14,
-    color: '#6C6C70',
-    marginBottom: 8,
-    textAlign: 'center',
-  },
-  
-  progressBar: {
-    height: 4,
-    backgroundColor: '#E5E5EA',
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: '#007AFF',
-  },
-  
-  errorContainer: {
-    backgroundColor: '#FFEBEE',
-    borderRadius: 8,
-    padding: 16,
-    marginBottom: 16,
-  },
-  
-  errorText: {
-    fontSize: 14,
-    color: '#D32F2F',
-    lineHeight: 20,
-  },
-  
-  learnersListSection: {
-    marginBottom: 32,
-  },
-  
-  learnerItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
+
+  // Bulk Upload Specific Styles
+  uploadInstructions: {
     backgroundColor: '#F8F9FA',
     borderRadius: 8,
+    padding: 15,
+    marginBottom: 20,
+    borderLeftWidth: 4,
+    borderLeftColor: '#3498DB',
+  },
+  instructionText: {
+    fontSize: 14,
+    color: '#555',
     marginBottom: 8,
   },
-  
-  learnerItemContent: {
-    flex: 1,
+  instructionItem: {
+    fontSize: 13,
+    color: '#666',
+    marginLeft: 10,
+    marginBottom: 3,
   },
-  
-  learnerItemName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1C1C1E',
-    marginBottom: 4,
-  },
-  
-  learnerItemEmail: {
-    fontSize: 14,
-    color: '#6C6C70',
-    marginBottom: 2,
-  },
-  
-  learnerItemPhone: {
-    fontSize: 14,
-    color: '#6C6C70',
-    marginBottom: 2,
-  },
-  
-  learnerItemGrade: {
-    fontSize: 14,
-    color: '#007AFF',
-    fontWeight: '500',
-  },
-  
-  removeButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#FF3B30',
-    borderRadius: 6,
-  },
-  
-  removeButtonText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#FFFFFF',
-  },
-  
-  emptyStateContainer: {
-    paddingVertical: 32,
-    alignItems: 'center',
-  },
-  
-  emptyStateText: {
-    fontSize: 16,
-    color: '#6C6C70',
-    textAlign: 'center',
-    lineHeight: 24,
-  },
-  
-  continueButton: {
-    backgroundColor: '#34C759',
+  bulkUploadButton: {
+    backgroundColor: '#3498DB', // Blue
     borderRadius: 8,
-    paddingVertical: 16,
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
-    minHeight: 52,
+    marginTop: 15,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 3,
   },
-  
-  continueButtonDisabled: {
-    backgroundColor: '#C7C7CC',
+  bulkUploadButtonDisabled: {
+    backgroundColor: '#AAB7B8', // Greyed out when disabled
   },
-  
-  continueButtonText: {
-    fontSize: 18,
-    fontWeight: '600',
+  bulkUploadButtonText: {
+    fontSize: 16,
+    fontWeight: 'bold',
     color: '#FFFFFF',
   },
-  
-  // Modal Styles
-  modalContainer: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
+  uploadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  
-  modalHeader: {
+  uploadStatusContainer: {
+    marginTop: 15,
+    padding: 10,
+    backgroundColor: '#EAF4FA', // Light blue background for status
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#A9CCE3',
+    alignItems: 'center',
+  },
+  uploadStatusText: {
+    fontSize: 14,
+    color: '#2874A6',
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+
+  // Error Display Styles
+  errorContainer: {
+    backgroundColor: '#FADBD8', // Light red background
+    borderRadius: 8,
+    padding: 15,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#E74C3C', // Red border
+  },
+  errorTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#C0392B', // Darker red
+    marginBottom: 8,
+  },
+  errorText: {
+    fontSize: 14,
+    color: '#C0392B',
+    lineHeight: 20,
+  },
+
+  // Learners List Styles
+  learnersListSection: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 20,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  emptyListText: {
+    fontSize: 16,
+    color: '#7F8C8D',
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  learnerItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E5EA',
+    borderBottomColor: '#ECF0F1',
   },
-  
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#1C1C1E',
-  },
-  
-  modalCloseButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  
-  modalCloseButtonText: {
-    fontSize: 16,
-    color: '#007AFF',
-  },
-  
-  modalContent: {
+  learnerInfo: {
     flex: 1,
-    paddingHorizontal: 20,
+    marginRight: 10,
   },
-  
-  validationSummary: {
-    backgroundColor: '#F8F9FA',
-    padding: 16,
-    margin: 20,
-    borderRadius: 8,
-  },
-  
-  validationSummaryTitle: {
+  learnerName: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#1C1C1E',
-    marginBottom: 8,
-  },
-  
-  validationSummaryText: {
-    fontSize: 14,
-    color: '#6C6C70',
+    fontWeight: 'bold',
+    color: '#2C3E50',
     marginBottom: 4,
   },
-  
-  validationErrors: {
-    marginTop: 12,
-  },
-  
-  validationErrorsTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#D32F2F',
-    marginBottom: 4,
-  },
-  
-  validationErrorText: {
-    fontSize: 12,
-    color: '#D32F2F',
+  learnerDetail: {
+    fontSize: 13,
+    color: '#7F8C8D',
     marginBottom: 2,
   },
-  
-  validationWarnings: {
-    marginTop: 12,
+  removeLearnerButton: {
+    backgroundColor: '#E74C3C', // Red
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 5,
   },
-  
-  validationWarningsTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#F57C00',
-    marginBottom: 4,
+  removeLearnerButtonText: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
   },
-  
-  validationWarningText: {
-    fontSize: 12,
-    color: '#F57C00',
-    marginBottom: 2,
-  },
-  
-  previewItem: {
-    backgroundColor: '#F8F9FA',
-    padding: 16,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  
-  previewItemTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1C1C1E',
-    marginBottom: 4,
-  },
-  
-  previewItemText: {
-    fontSize: 14,
-    color: '#6C6C70',
-    marginBottom: 2,
-  },
-  
-  modalFooter: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E5EA',
-  },
-  
-  modalConfirmButton: {
-    backgroundColor: '#34C759',
+  proceedButton: {
+    backgroundColor: '#27AE60', // Darker green
     borderRadius: 8,
     paddingVertical: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 52,
+    marginTop: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 3,
   },
-  
-  modalConfirmButtonDisabled: {
-    backgroundColor: '#C7C7CC',
-  },
-  
-  modalConfirmButtonText: {
+  proceedButtonText: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: 'bold',
     color: '#FFFFFF',
   },
 });
 
 export default UploadLearnersScreen;
-

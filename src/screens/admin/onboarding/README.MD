@@ -7,7 +7,7 @@ A comprehensive React Native navigation system for admin onboarding processes, b
 This system provides a complete admin onboarding flow with three main screens:
 
 1. **CreateGradesScreen** - Grade creation and management
-2. **UploadLearnersScreen** - Single/bulk learner data upload
+2. **UploadLearnersScreen** - Single/bulk learner data upload with class management
 3. **SendInvitesScreen** - SMS invitation distribution with provider selection
 
 ## 🏗️ Architecture
@@ -25,6 +25,25 @@ src/screens/admin/onboarding/
 └── index.ts                        # Main export file
 ```
 
+### Data Flow Diagram
+
+```mermaid
+sequenceDiagram
+    participant Frontend
+    participant Apollo Server
+    participant LearnerService
+    participant MongoDB
+    
+    Frontend->>Apollo Server: uploadLearners(file, gradeId)
+    Apollo Server->>LearnerService: processLearnerUpload(file, gradeId)
+    LearnerService->>LearnerService: Parse Excel (XLSX)
+    LearnerService->>LearnerService: Validate & Transform
+    LearnerService->>MongoDB: Bulk Write Operation
+    MongoDB-->>LearnerService: Write Result
+    LearnerService-->>Apollo Server: UploadResult
+    Apollo Server-->>Frontend: UploadResult
+```
+
 ## 🚀 Features
 
 ### CreateGradesScreen
@@ -36,12 +55,21 @@ src/screens/admin/onboarding/
 - ✅ Comprehensive error handling
 
 ### UploadLearnersScreen
+The `UploadLearnersScreen` is designed to facilitate the **onboarding of new learners** within an administrative system. It offers two primary methods for adding learners: **single manual entry** and **bulk upload via Excel files**.
+
+The screen allows administrators to **manage school classes**, including adding new classes and applying predefined templates. For learner assignment, it provides options to associate learners with either a **grade** or a specific **class**.
+
+For bulk uploads, the component integrates with `react-native-document-picker` to select Excel files and uses **GraphQL mutations** (`UPLOAD_LEARNERS`) to send the data to a backend. It includes robust **client-side validation** for selected files and displays real-time **upload status and error messages**. Throughout the process, **logging** (`nasaLog`) is utilized for debugging and monitoring, adhering to specified software development standards.
+
+**Key Features:**
 - ✅ Single learner manual entry
 - ✅ Bulk CSV/Excel file upload
 - ✅ Data validation and preview
 - ✅ Grade assignment integration
 - ✅ Progress tracking for bulk operations
 - ✅ Error reporting and retry mechanisms
+- ✅ Class creation and management with templates
+- ✅ Flexible assignment mode (by Grade or by Class)
 
 ### SendInvitesScreen
 - ✅ Multiple SMS provider support (Twilio, AWS SNS, MessageBird, etc.)
@@ -68,12 +96,14 @@ src/screens/admin/onboarding/
 - React Native >= 0.70.0
 - React Navigation >= 6.0.0
 - TypeScript >= 4.8.0
+- react-native-document-picker for file selection
 
 ### Dependencies
 ```bash
 npm install @react-navigation/native @react-navigation/stack
 npm install react-native-screens react-native-safe-area-context
 npm install react-native-gesture-handler react-native-reanimated
+npm install react-native-document-picker
 ```
 
 ### iOS Setup
@@ -473,10 +503,12 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 - ✅ Accessibility compliance
 - ✅ TypeScript support
 - ✅ NASA standards compliance
+- ✅ Class management and template system
+- ✅ GraphQL integration for data operations
+- ✅ Enhanced logging and monitoring
 
 ---
 
 **Built with ❤️ by the Admin Onboarding Team**
 
 *Following NASA software development standards for mission-critical reliability*
-

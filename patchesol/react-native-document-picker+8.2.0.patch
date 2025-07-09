@@ -1,0 +1,54 @@
+diff --git a/node_modules/react-native-document-picker/android/src/main/java/com/reactnativedocumentpicker/DocumentPickerModule.java b/node_modules/react-native-document-picker/android/src/main/java/com/reactnativedocumentpicker/DocumentPickerModule.java
+index 3a1c3d0..d9b0a8f 100644
+--- a/node_modules/react-native-document-picker/android/src/main/java/com/reactnativedocumentpicker/DocumentPickerModule.java
++++ b/node_modules/react-native-document-picker/android/src/main/java/com/reactnativedocumentpicker/DocumentPickerModule.java
+@@ -2,6 +2,7 @@ package com.reactnativedocumentpicker;
+ 
+ import android.app.Activity;
+ import android.content.ActivityNotFoundException;
++import android.os.AsyncTask;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.ClipData;
+@@ -18,7 +19,6 @@ import com.facebook.react.bridge.Promise;
+ import com.facebook.react.bridge.ReactApplicationContext;
+ import com.facebook.react.bridge.ReactContextBaseJavaModule;
+ import com.facebook.react.bridge.ReactMethod;
+-import com.facebook.react.bridge.GuardedResultAsyncTask;
+ import com.facebook.react.bridge.ReadableArray;
+ import com.facebook.react.bridge.ReadableMap;
+ import com.facebook.react.bridge.WritableArray;
+@@ -224,7 +224,7 @@ public class DocumentPickerModule extends ReactContextBaseJavaModule {
+ 		}
+ 	}
+ 
+-	private static class ProcessDataTask extends GuardedResultAsyncTask<ReadableArray> {
++	private static class ProcessDataTask extends AsyncTask<Void, Void, ReadableArray> {
+ 		private final WeakReference<Context> context;
+ 		private final Uri[] uris;
+ 		private final String copyTo;
+@@ -237,8 +237,8 @@ public class DocumentPickerModule extends ReactContextBaseJavaModule {
+ 		}
+ 
+ 		@Override
+-		protected ReadableArray doInBackgroundGuarded() {
+-			Context context = this.context.get();
++		protected ReadableArray doInBackground(Void... voids) {
++            Context context = this.context.get();
+ 			if (context == null) {
+ 				return null;
+ 			}
+@@ -250,12 +250,12 @@ public class DocumentPickerModule extends ReactContextBaseJavaModule {
+ 			}
+ 		}
+ 
+-		@Override
+-		protected void onPostExecuteGuarded(ReadableArray result) {
++		@Override    
++		protected void onPostExecute(ReadableArray result) {
+ 			if (result != null) {
+ 				promise.resolve(result);
+ 			}
+ 		}
+ 	}
+ }
