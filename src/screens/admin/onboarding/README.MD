@@ -6,9 +6,10 @@ A comprehensive React Native navigation system for admin onboarding processes, b
 
 This system provides a complete admin onboarding flow with three main screens:
 
-1. **CreateGradesScreen** - Grade creation and management
-2. **UploadLearnersScreen** - Single/bulk learner data upload
-3. **SendInvitesScreen** - SMS invitation distribution with provider selection
+1. **CreateGradesScreen** - Grade creation and management - removed
+2. **UploadLearnersScreen** - Single/bulk learner data upload -removed
+3. **SChoolProfileScreen** -  school details - new feature
+4. **DashboardTourScreen** - the tooltip leadting to dashoard - screen new feature
 
 ## 🏗️ Architecture
 
@@ -16,14 +17,18 @@ This system provides a complete admin onboarding flow with three main screens:
 ```
 src/screens/admin/onboarding/
 ├── AdminOnboardingNavigator.tsx    # Main Stack Navigator
-├── CreateGradesScreen.tsx          # Grade creation interface
-├── UploadLearnersScreen.tsx        # Learner upload interface
-├── SendInvitesScreen.tsx           # SMS invitation interface
+├── CreateGradesScreen.tsx          # Grade creation interface removed
+├── UploadLearnersScreen.tsx        # Learner upload interface removed
+├── SendInvitesScreen.tsx           # SMS invitation interfaceremoved
+├── SchoolProfileScreen.tsx           # schoolprofile
+├── DashboardTourScreen.tsx           # tooltip leading to page not created 
+we want to go dashboard with mssages tab,newsletters tab
+reources tab teachers tab,learners tab,invitations tab 
 ├── types.ts                        # TypeScript type definitions
 ├── utils.ts                        # Utility functions
 ├── constants.ts                    # Configuration constants
 └── index.ts                        # Main export file
-```
+
 
 ## 🚀 Features
 

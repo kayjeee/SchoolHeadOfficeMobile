@@ -1,51 +1,70 @@
-/**
- * @file src/types/Navigation.ts
- * @description Defines TypeScript types for react-navigation parameters.
- * @author kagiso
- * @version 1.0.1
- */
+// types/Navigation.ts
 import { NavigatorScreenParams } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
-/**
- * @typedef RootStackParamList
- * @description Type definition for the top-level navigator. It contains the primary
- * navigation flows of the application: Auth (unauthenticated) and Main (authenticated).
- * This type isn't used in a Stack.Navigator directly but conceptually represents the app's structure.
- */
+// Root Navigation Types
 export type RootStackParamList = {
-  Auth: NavigatorScreenParams<AuthStackParamList>;
-  Main: NavigatorScreenParams<AdminTabParamList | ParentTabParamList>; // Union of all possible main navigators
+  AuthNavigator: NavigatorScreenParams<AuthStackParamList>;
+  MainNavigator: NavigatorScreenParams<MainStackParamList>;
+  Splash: undefined;
 };
 
-/**
- * @typedef AuthStackParamList
- * @description Type definition for the parameters of screens within the AuthNavigator.
- * This ensures type safety when navigating between authentication screens.
- */
+// Authentication Stack
 export type AuthStackParamList = {
   Login: undefined;
-  CompleteProfile: {
-    auth0Id: string;
-    name: string;
-  };
+  CompleteProfile: { userId: string };
 };
 
-/**
- * @typedef AdminTabParamList
- * @description Type definition for the parameters of screens within the AdminNavigator's tabs.
- */
+// Main App Navigation
+export type MainStackParamList = {
+  AdminOnboardingNavigator: NavigatorScreenParams<AdminOnboardingStackParamList>;
+  AdminNavigator: NavigatorScreenParams<AdminTabParamList>;
+  ParentNavigator: NavigatorScreenParams<ParentTabParamList>;
+  GuestNavigator: NavigatorScreenParams<GuestTabParamList>;
+};
+
+// Admin Onboarding Flow
+export type AdminOnboardingStackParamList = {
+  SchoolProfile: undefined;
+  CreateAdminMembers: undefined;
+  InviteStaff: { optional: boolean };
+  DashboardTour: undefined;
+};
+
+// Admin Tab Navigator
 export type AdminTabParamList = {
-  AdminDashboard: undefined;
-  ManageUsers: undefined;
+  AdminDashboard: undefined;  // Corrected name
+  UserManagement: undefined;
+  Reports: { reportType?: string };
   Profile: undefined;
 };
 
-/**
- * @typedef ParentTabParamList
- * @description Type definition for the parameters of screens within the ParentNavigator's tabs.
- */
+// Parent Tab Navigator
 export type ParentTabParamList = {
   ParentDashboard: undefined;
-  Grades: undefined;
-  Profile: undefined;
+  ChildProfile: { childId: string };
+  Communication: undefined;
 };
+
+// Guest Tab Navigator
+export type GuestTabParamList = {
+  GuestHome: undefined;
+  Contact: undefined;
+  PublicEvents: undefined;
+};
+
+// Create stack navigators for type-safe useNavigation hook
+declare global {
+  namespace ReactNavigation {
+    interface RootParamList extends RootStackParamList {}
+  }
+}
+
+export const RootStack = createNativeStackNavigator<RootStackParamList>();
+export const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+export const MainStack = createNativeStackNavigator<MainStackParamList>();
+export const AdminOnboardingStack = createNativeStackNavigator<AdminOnboardingStackParamList>();
+export const AdminTab = createBottomTabNavigator<AdminTabParamList>();
+export const ParentTab = createBottomTabNavigator<ParentTabParamList>();
+export const GuestTab = createBottomTabNavigator<GuestTabParamList>();

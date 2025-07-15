@@ -4,19 +4,26 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   Dimensions,
-  Alert,
   ScrollView,
 } from 'react-native';
 import { StackNavigationProp } from '@react-navigation/stack';
-import { AdminOnboardingStackParamList } from '../../navigation/AdminOnboardingNavigator';
+import { AdminOnboardingStackParamList } from '../../../types/Navigation';
+
+import TextButton from '../../../components/atoms/TextButton';
+import Button from '../../../components/atoms/Button';
+import OnboardingCard from '../../../components/molecules/OnboardingCard';
+import PaginationDots from '../../../components/molecules/PaginationDots';
+import ConfirmationModal from '../../../components/organisms/ConfirmationModal';
+
+import { nasaLog } from '../../../../auth/nasaLogger';
 
 const { width } = Dimensions.get('window');
 
 type DashboardTourScreenProps = {
   navigation: StackNavigationProp<AdminOnboardingStackParamList, 'DashboardTour'>;
+  onCompleteOnboarding: () => void;
 };
 
 const tourSteps = [
@@ -46,76 +53,69 @@ const tourSteps = [
   },
 ];
 
-const DashboardTourScreen: React.FC<DashboardTourScreenProps> = ({ navigation }) => {
+const DashboardTourScreen: React.FC<DashboardTourScreenProps> = ({
+  navigation,
+  onCompleteOnboarding,
+}) => {
   const [currentStep, setCurrentStep] = useState(0);
+  const [showSkipConfirm, setShowSkipConfirm] = useState(false);
 
   const handleNext = () => {
+    nasaLog('INFO', 'DashboardTourScreen', `Next pressed on step ${currentStep + 1}`);
     if (currentStep < tourSteps.length - 1) {
       setCurrentStep(currentStep + 1);
     } else {
-      navigation.navigate('CreateSurvey');
+      nasaLog('INFO', 'DashboardTourScreen', 'Completed last step, completing onboarding');
+      onCompleteOnboarding();
     }
   };
 
   const handleBack = () => {
+    nasaLog('INFO', 'DashboardTourScreen', `Back pressed on step ${currentStep + 1}`);
     if (currentStep > 0) {
       setCurrentStep(currentStep - 1);
     } else {
+      nasaLog('INFO', 'DashboardTourScreen', 'At first step, navigating back');
       navigation.goBack();
     }
   };
 
   const handleSkip = () => {
-    Alert.alert(
-      'Skip Onboarding',
-      'Are you sure you want to skip the dashboard tour?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Skip',
-          style: 'destructive',
-          onPress: () => navigation.navigate('CreateSurvey'),
-        },
-      ]
-    );
+    nasaLog('INFO', 'DashboardTourScreen', 'Skip pressed, showing confirmation modal');
+    setShowSkipConfirm(true);
+  };
+
+  const confirmSkip = () => {
+    nasaLog('INFO', 'DashboardTourScreen', 'Skip confirmed, completing onboarding');
+    setShowSkipConfirm(false);
+    onCompleteOnboarding();
+  };
+
+  const cancelSkip = () => {
+    nasaLog('INFO', 'DashboardTourScreen', 'Skip cancelled');
+    setShowSkipConfirm(false);
   };
 
   return (
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack}>
-          <Text style={styles.headerButton}>Back</Text>
-        </TouchableOpacity>
-
+        <TextButton title="Back" onPress={handleBack} />
         <Text style={styles.stepCounter}>
           Step {currentStep + 1}/{tourSteps.length}
         </Text>
-
-        <TouchableOpacity onPress={handleSkip}>
-          <Text style={styles.headerButton}>Skip</Text>
-        </TouchableOpacity>
+        <TextButton title="Skip" onPress={handleSkip} />
       </View>
 
       {/* Card Content */}
       <ScrollView contentContainerStyle={styles.card}>
-        <View style={styles.featureBadge}>
-          <Text style={styles.featureText}>{tourSteps[currentStep].feature}</Text>
-        </View>
-
-        <View style={styles.cardContent}>
-          <Text style={styles.cardTitle}>{tourSteps[currentStep].title}</Text>
-          <Text style={styles.cardDescription}>{tourSteps[currentStep].description}</Text>
-        </View>
-
-        <View style={styles.dotsContainer}>
-          {tourSteps.map((_, index) => (
-            <View
-              key={index}
-              style={[styles.dot, index === currentStep && styles.activeDot]}
-            />
-          ))}
-        </View>
+        <OnboardingCard
+          featureText={tourSteps[currentStep].feature}
+          title={tourSteps[currentStep].title}
+          description={tourSteps[currentStep].description}
+        >
+          <PaginationDots totalSteps={tourSteps.length} currentIndex={currentStep} />
+        </OnboardingCard>
       </ScrollView>
 
       {/* Tooltip */}
@@ -136,17 +136,33 @@ const DashboardTourScreen: React.FC<DashboardTourScreenProps> = ({ navigation })
 
         <View style={styles.buttonRow}>
           {currentStep > 0 && (
-            <TouchableOpacity style={styles.secondaryButton} onPress={handleBack}>
-              <Text style={styles.buttonText}>Back</Text>
-            </TouchableOpacity>
+            <Button
+              title="Back"
+              onPress={handleBack}
+              style={styles.secondaryButton}
+              textStyle={styles.secondaryButtonText}
+            />
           )}
-          <TouchableOpacity style={styles.primaryButton} onPress={handleNext}>
-            <Text style={styles.buttonText}>
-              {currentStep === tourSteps.length - 1 ? 'Create Survey' : 'Next'}
-            </Text>
-          </TouchableOpacity>
+          <Button
+            title={currentStep === tourSteps.length - 1 ? 'Complete Tour' : 'Next'}
+            onPress={handleNext}
+            style={styles.primaryButton}
+            textStyle={styles.primaryButtonText}
+          />
         </View>
       </View>
+
+      {/* Skip Confirmation Modal */}
+      <ConfirmationModal
+        visible={showSkipConfirm}
+        title="Skip Onboarding?"
+        message="Are you sure you want to skip the dashboard tour? You can explore features later."
+        onConfirm={confirmSkip}
+        onCancel={cancelSkip}
+        confirmText="Skip"
+        cancelText="Cancel"
+        isDestructive={false}
+      />
     </View>
   );
 };
@@ -163,11 +179,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 32,
   },
-  headerButton: {
-    color: '#007AFF',
-    fontSize: 16,
-    fontWeight: '500',
-  },
   stepCounter: {
     fontSize: 16,
     color: '#8E8E93',
@@ -179,49 +190,6 @@ const styles = StyleSheet.create({
     marginBottom: 32,
     minHeight: 300,
     justifyContent: 'center',
-  },
-  featureBadge: {
-    backgroundColor: '#E6F7FF',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    marginBottom: 16,
-  },
-  featureText: {
-    color: '#007AFF',
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  cardContent: {
-    marginBottom: 24,
-  },
-  cardTitle: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: '#1C1C1E',
-    marginBottom: 16,
-  },
-  cardDescription: {
-    fontSize: 16,
-    color: '#6C6C70',
-    lineHeight: 24,
-  },
-  dotsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 16,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#E5E5EA',
-    marginHorizontal: 4,
-  },
-  activeDot: {
-    backgroundColor: '#007AFF',
-    width: 16,
   },
   tooltip: {
     backgroundColor: '#F2F2F7',
@@ -260,6 +228,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
+  primaryButtonText: {
+    color: '#FFF',
+    fontWeight: '500',
+    fontSize: 16,
+  },
   secondaryButton: {
     flex: 1,
     backgroundColor: '#D1D1D6',
@@ -267,8 +240,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
-  buttonText: {
-    color: '#FFF',
+  secondaryButtonText: {
+    color: '#1C1C1E',
     fontWeight: '500',
     fontSize: 16,
   },

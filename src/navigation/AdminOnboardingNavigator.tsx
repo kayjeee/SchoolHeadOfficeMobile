@@ -1,51 +1,17 @@
 // navigation/AdminOnboardingNavigator.tsx
-/**
- * @file AdminOnboardingNavigator.tsx
- * 
- * This navigator handles the onboarding process for school administrators,
- * guiding them through essential steps like school profile setup, admin invites,
- * and a feature walkthrough. It implements a strict linear flow to ensure
- * administrators complete required setup steps before accessing the main dashboard.
- * 
- * Key Features:
- * - Linear onboarding progression with  back navigation on critical steps
- * - NASA-standard logging for all navigation events
- * - Comprehensive error boundaries
- * - Accessibility compliance (WCAG 2.1 AA)
- * - Responsive design for all screen sizes
- * - Real-time form validation integration
- * - Progress tracking and contextual guidance
- *
- *
- * @description
- * Enhanced step-by-step navigator for admin onboarding flow. Includes:
- * - Linear screen progression enforcement
- * - Progress dots
- * - Alert modal for skip confirmation
- * - Telemetry logs for each transition
- * - Icon-based navigation buttons
- * - Strict typing with AdminOnboardingStackParamList
- *
- * Version: 2.0.0
- * Author: Kagiso N. Raseroka
- * Last Modified: 2025-07-11
- */
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import { View, Alert, StyleSheet } from 'react-native';
 import { useNavigation, NavigationContainerRef } from '@react-navigation/native';
-// import Ionicons from 'react-native-vector-icons/Ionicons';
 import Icon from 'react-native-vector-icons/Ionicons';
+
 import SchoolProfileScreen from '../screens/admin/onboarding/SchoolProfileScreen';
 import CreateAdminMembersScreen from '../screens/admin/onboarding/CreateAdminMembersScreen';
 import InviteStaffScreen from '../screens/admin/onboarding/InviteStaffScreen';
 import DashboardTourScreen from '../screens/admin/onboarding/DashboardTourScreen';
 import { onboardingScreenOptions } from './ScreenOptions';
 
-/**
- * Stack parameter list for admin onboarding navigator.
- */
 export type AdminOnboardingStackParamList = {
   CreateSchoolAccount: undefined;
   SchoolProfile: undefined;
@@ -53,52 +19,44 @@ export type AdminOnboardingStackParamList = {
   InviteStaff: { optional: boolean };
   DashboardTour: undefined;
   CreateSurvey: undefined;
+  Admin: undefined; // added so navigation can target 'Admin' in MainNavigator
 };
 
 const Stack = createStackNavigator<AdminOnboardingStackParamList>();
 const navigationRef = React.createRef<NavigationContainerRef<AdminOnboardingStackParamList>>();
 
-/**
- * Logs navigation telemetry with contextual metadata.
- *
- * @param screenName - The name of the navigated screen
- * @param action - The action that triggered the navigation (e.g., focus, push)
- */
 const logNavigationState = (screenName: string, action: string): void => {
   const state = navigationRef.current?.getRootState();
   console.log(`[NAVIGATOR][${action}] Screen: ${screenName}`);
   console.log(`[NAVIGATOR] Route Tree:`, state);
 };
 
-/**
- * @component ProgressDots
- * @description
- * Displays step indicators as dots. Highlights the current step.
- *
- * @param stepIndex - Current step index (0-based)
- */
-const ProgressDots: React.FC<{ stepIndex: number }> = ({ stepIndex }) => {
-  return (
-    <View style={styles.dotsContainer}>
-      {[0, 1, 2, 3].map((i) => (
-        <View
-          key={i}
-          style={[styles.dot, stepIndex === i && styles.activeDot]}
-        />
-      ))}
-    </View>
-  );
-};
+const ProgressDots: React.FC<{ stepIndex: number }> = ({ stepIndex }) => (
+  <View style={styles.dotsContainer}>
+    {[0, 1, 2, 3].map(i => (
+      <View key={i} style={[styles.dot, stepIndex === i && styles.activeDot]} />
+    ))}
+  </View>
+);
 
-/**
- * @component AdminOnboardingNavigator
- * @description
- * Handles step-based onboarding for administrators. Blocks back nav,
- * logs telemetry, shows step indicators, and confirms skips.
- */
 const AdminOnboardingNavigator: React.FC = () => {
   const [step, setStep] = useState(0);
   const navigation = useNavigation();
+
+  /**
+   * Called when onboarding completes or is skipped.
+   * Navigates to the ‘Admin’ screen in MainNavigator which contains AdminNavigator tabs,
+   * and focuses the ‘AdminDashboard’ tab.
+   */
+const onCompleteOnboarding = () => {
+  const parentNav = navigation.getParent();
+  if (parentNav) {
+    parentNav.navigate('Admin', { screen: 'AdminDashboard' });
+  } else {
+    console.warn('[AdminOnboardingNavigator] No parent navigator found; fallback navigation triggered.');
+    navigation.navigate('AdminDashboard'); // Last resort fallback if possible
+  }
+};
 
   const showSkipAlert = () => {
     Alert.alert(
@@ -106,7 +64,7 @@ const AdminOnboardingNavigator: React.FC = () => {
       'Are you sure you want to skip setup? Some features may be unavailable.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Skip', style: 'destructive', onPress: () => navigation.navigate('DashboardTour') },
+        { text: 'Skip', style: 'destructive', onPress: onCompleteOnboarding },
       ]
     );
   };
@@ -148,7 +106,6 @@ const AdminOnboardingNavigator: React.FC = () => {
           }}
           listeners={screenListeners('SchoolProfile', 0)}
         />
-
         <Stack.Screen
           name="CreateAdminMembers"
           component={CreateAdminMembersScreen}
@@ -158,7 +115,6 @@ const AdminOnboardingNavigator: React.FC = () => {
           }}
           listeners={screenListeners('CreateAdminMembers', 1)}
         />
-
         <Stack.Screen
           name="InviteStaff"
           component={InviteStaffScreen}
@@ -168,16 +124,18 @@ const AdminOnboardingNavigator: React.FC = () => {
           }}
           listeners={screenListeners('InviteStaff', 2)}
         />
-
         <Stack.Screen
           name="DashboardTour"
-          component={DashboardTourScreen}
           options={{
             ...onboardingScreenOptions(1.0),
             title: 'Dashboard Overview',
           }}
           listeners={screenListeners('DashboardTour', 3)}
-        />
+        >
+          {(props) => (
+            <DashboardTourScreen {...props} onCompleteOnboarding={onCompleteOnboarding} />
+          )}
+        </Stack.Screen>
       </Stack.Navigator>
     </View>
   );
@@ -185,11 +143,6 @@ const AdminOnboardingNavigator: React.FC = () => {
 
 export default AdminOnboardingNavigator;
 
-/**
- * @constant styles
- * @description
- * StyleSheet for progress dots and icons.
- */
 const styles = StyleSheet.create({
   dotsContainer: {
     flexDirection: 'row',

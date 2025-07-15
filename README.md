@@ -165,7 +165,17 @@ auth/
 └── README.md            
 src/
 ├── components/
+│   │   └── base
+│   │            ├── 
+│   │   └── composite
+│   │            ├── 
+│   │   └── screen
+│   │            ├── 
 │   ├── AuthButton.tsx
+│   ├── ...
+│   ├── ...
+│   ├── ...
+│   ├── ...
 │   ├── ...
 ├── navigation/
 │   ├── AppNavigator.tsx     # NEW: Root navigator, decides between Auth/Main flows
@@ -184,6 +194,8 @@ src/
 │   │            ├── CreateGradesScreen.tsx          # Grade creation interface
 │   │            ├── UploadLearnersScreen.tsx        # Learner upload interface
 │   │            ├── SendInvitesScreen.tsx           # SMS invitation interface
+│   │            ├── DashboardTourScreen.tsx           # dashboard
+│   │            ├── SchoolProfileScreen.tsx           # SchoolProfileScreen
 ├── types.ts                        # TypeScript type definitions
 ├── utils.ts                        # Utility functions
 ├── constants.ts                    # Configuration constants
