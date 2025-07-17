@@ -18,6 +18,10 @@ export const GET_ONBOARDING_STATUS = gql`
         createGrades
         uploadLearners
         sendInvites
+        adminOnboardingCompleted
+        parentOnboardingCompleted
+        guestOnboardingCompleted
+        lastUpdated
       }
     }
   }

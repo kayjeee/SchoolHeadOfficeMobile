@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import { View, Alert, StyleSheet } from 'react-native';
-import { useNavigation, NavigationContainerRef } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Ionicons';
 
 import SchoolProfileScreen from '../screens/admin/onboarding/SchoolProfileScreen';
@@ -11,25 +10,21 @@ import CreateAdminMembersScreen from '../screens/admin/onboarding/CreateAdminMem
 import InviteStaffScreen from '../screens/admin/onboarding/InviteStaffScreen';
 import DashboardTourScreen from '../screens/admin/onboarding/DashboardTourScreen';
 import { onboardingScreenOptions } from './ScreenOptions';
+import { navigate } from './RootNavigation'; // Import global navigate helper
 
 export type AdminOnboardingStackParamList = {
-  CreateSchoolAccount: undefined;
   SchoolProfile: undefined;
   CreateAdminMembers: undefined;
   InviteStaff: { optional: boolean };
   DashboardTour: undefined;
-  CreateSurvey: undefined;
-  Admin: undefined; // added so navigation can target 'Admin' in MainNavigator
 };
+
+interface AdminOnboardingNavigatorProps {
+  onSkipOnboarding: () => void; // This prop still informs MainNavigator to update status
+  onCompleteOnboarding: () => void; // This prop still informs MainNavigator to update status
+}
 
 const Stack = createStackNavigator<AdminOnboardingStackParamList>();
-const navigationRef = React.createRef<NavigationContainerRef<AdminOnboardingStackParamList>>();
-
-const logNavigationState = (screenName: string, action: string): void => {
-  const state = navigationRef.current?.getRootState();
-  console.log(`[NAVIGATOR][${action}] Screen: ${screenName}`);
-  console.log(`[NAVIGATOR] Route Tree:`, state);
-};
 
 const ProgressDots: React.FC<{ stepIndex: number }> = ({ stepIndex }) => (
   <View style={styles.dotsContainer}>
@@ -39,24 +34,11 @@ const ProgressDots: React.FC<{ stepIndex: number }> = ({ stepIndex }) => (
   </View>
 );
 
-const AdminOnboardingNavigator: React.FC = () => {
+const AdminOnboardingNavigator: React.FC<AdminOnboardingNavigatorProps> = ({
+  onSkipOnboarding,
+  onCompleteOnboarding
+}) => {
   const [step, setStep] = useState(0);
-  const navigation = useNavigation();
-
-  /**
-   * Called when onboarding completes or is skipped.
-   * Navigates to the ‘Admin’ screen in MainNavigator which contains AdminNavigator tabs,
-   * and focuses the ‘AdminDashboard’ tab.
-   */
-const onCompleteOnboarding = () => {
-  const parentNav = navigation.getParent();
-  if (parentNav) {
-    parentNav.navigate('Admin', { screen: 'AdminDashboard' });
-  } else {
-    console.warn('[AdminOnboardingNavigator] No parent navigator found; fallback navigation triggered.');
-    navigation.navigate('AdminDashboard'); // Last resort fallback if possible
-  }
-};
 
   const showSkipAlert = () => {
     Alert.alert(
@@ -64,7 +46,18 @@ const onCompleteOnboarding = () => {
       'Are you sure you want to skip setup? Some features may be unavailable.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Skip', style: 'destructive', onPress: onCompleteOnboarding },
+        {
+          text: 'Skip',
+          style: 'destructive',
+          onPress: () => {
+            onSkipOnboarding(); // Inform MainNavigator to update onboarding status in backend
+            // Navigate directly to the Admin Dashboard using the global navigation ref
+            navigate('Main', {
+              screen: 'Admin',
+              params: { screen: 'AdminDashboard' },
+            });
+          }
+        }
       ]
     );
   };
@@ -72,9 +65,11 @@ const onCompleteOnboarding = () => {
   const screenListeners = (screenName: keyof AdminOnboardingStackParamList, stepIndex: number) => ({
     focus: () => {
       setStep(stepIndex);
-      logNavigationState(screenName, 'focus');
+      console.log(`[NAVIGATOR][focus] Screen: ${screenName}`);
     },
     beforeRemove: (e: any) => {
+      // This listener is blocking back navigation within this stack.
+      // The global `navigate` call bypasses this, so it won't interfere with the skip/complete actions.
       if (e.data.action.type === 'GO_BACK') {
         e.preventDefault();
         console.warn('[NAVIGATOR] 🚫 Back navigation blocked during onboarding');
@@ -100,7 +95,7 @@ const onCompleteOnboarding = () => {
                 name="chevron-forward-circle-outline"
                 size={24}
                 style={styles.navIcon}
-                onPress={showSkipAlert}
+                onPress={showSkipAlert} // This will now trigger the global navigation
               />
             ),
           }}
@@ -133,7 +128,12 @@ const onCompleteOnboarding = () => {
           listeners={screenListeners('DashboardTour', 3)}
         >
           {(props) => (
-            <DashboardTourScreen {...props} onCompleteOnboarding={onCompleteOnboarding} />
+            <DashboardTourScreen
+              {...props}
+              // DashboardTourScreen's own onCompleteOnboarding also uses global navigate,
+              // so this ensures consistency regardless of where the completion happens.
+              onCompleteOnboarding={onCompleteOnboarding}
+            />
           )}
         </Stack.Screen>
       </Stack.Navigator>

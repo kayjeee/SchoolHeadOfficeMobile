@@ -165,11 +165,15 @@ auth/
 └── README.md            
 src/
 ├── components/
-│   │   └── base
+│   │   └── atoms
 │   │            ├── 
-│   │   └── composite
+│   │   └── molecules
 │   │            ├── 
-│   │   └── screen
+│   │   └── orgarnisms
+│   │            ├── 
+│   │   └── screens
+│   │            ├── 
+│   │   └── templates
 │   │            ├── 
 │   ├── AuthButton.tsx
 │   ├── ...

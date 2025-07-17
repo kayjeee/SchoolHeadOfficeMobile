@@ -7,13 +7,13 @@
  * @version 1.0.0
  */
 
-import React, { useRef } from 'react';
-import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
+import React from 'react';
+import { NavigationContainer } from '@react-navigation/native';
 import { useAuth } from '../../auth/AuthContext';
 import AuthNavigator from './AuthNavigator';
 import MainNavigator from './MainNavigator';
 import SplashScreen from '../screens/SplashScreen';
-import { RootStackParamList } from '../types/Navigation'; // You may need to create this root type
+import { navigationRef } from './RootNavigation'; // <-- IMPORT THE GLOBAL REF
 
 /**
  * This top-level navigator component serves as the entry point for all application routing.
@@ -27,9 +27,10 @@ import { RootStackParamList } from '../types/Navigation'; // You may need to cre
  */
 export default function AppNavigator(): JSX.Element {
   const { user, isLoading } = useAuth();
-  const navigationRef = useRef<NavigationContainerRef<any>>(null);
-  const routeNameRef = useRef<string | undefined>();
 
+  // You can still keep your logging logic if you want, but you don't need a separate ref for it
+  // as the imported navigationRef will have the same state.
+  const routeNameRef = React.useRef<string | undefined>();
   const onReady = () => {
     routeNameRef.current = navigationRef.current?.getCurrentRoute()?.name;
     console.log(`[Navigation] Container is ready. Initial route: ${routeNameRef.current}`);
@@ -45,13 +46,18 @@ export default function AppNavigator(): JSX.Element {
     }
   };
 
+
   console.log('[Navigation] AppNavigator evaluating auth state:', {
     isLoading,
     hasUser: !!user,
   });
 
   return (
-    <NavigationContainer ref={navigationRef} onReady={onReady} onStateChange={onStateChange}>
+    <NavigationContainer
+      ref={navigationRef} // <-- PASS THE GLOBAL REF
+      onReady={onReady}
+      onStateChange={onStateChange}
+    >
       {isLoading ? (
         <SplashScreen />
       ) : user ? (

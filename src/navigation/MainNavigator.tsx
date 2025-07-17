@@ -337,7 +337,7 @@ function MainNavigatorContent(): JSX.Element {
       });
       console.log('[Navigation:Onboarding] 📡 Mutation response received:', data);
       console.log(`[Navigation:Onboarding] ✅ Onboarding status successfully persisted to backend for ${navigatorType}.`);
-    } catch (error: any) {
+    } catch (error: any) { // Explicitly type error as 'any' for message/stack access
       console.error(`[Navigation:Onboarding] ❌ CRITICAL: Failed to mark onboarding complete for ${navigatorType}.`);
       console.error('[Navigation:Onboarding] Error details:', error);
       // Revert optimistic update if mutation fails
@@ -549,7 +549,11 @@ function MainNavigatorContent(): JSX.Element {
           return (
             <AdminOnboardingNavigator
               onSkipOnboarding={handleSkipOnboarding}
-              onCompleteOnboarding={handleCompleteOnboarding}
+              onCompleteOnboarding={() => {
+                handleCompleteOnboarding();
+                // Immediately switch to AdminNavigator after completion
+                setForcedMode('admin');
+              }}
             />
           );
         }
@@ -672,4 +676,3 @@ const styles = StyleSheet.create({
     color: '#999999',
   },
 });
-

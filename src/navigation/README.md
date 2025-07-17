@@ -6,29 +6,117 @@ This directory contains all React Navigation components and configuration, desig
 
 The navigation system implements a priority-based role routing pattern with runtime switching capability, built on a "conditional rendering" foundation managed by the root `AppNavigator`. The flow is determined by state from `AuthContext` with advanced role handling and seamless user experience transitions.
 
-### Core Navigation Components
+## Navigation Flow Diagram
 
-1. **`AppNavigator.tsx`**: The single entry point within the `NavigationContainer`. It acts as a switch, deciding which primary flow to render:
-   - **Loading State**: Renders `SplashScreen` while `AuthContext` is initializing
-   - **Unauthenticated**: Renders `AuthNavigator` if no user is logged in
-   - **Authenticated**: Renders `MainNavigator` if a user is logged in
+```mermaid
+graph TD
+    A[App Start] --> B[AppNavigator]
+    B --> C{Auth State}
+    C -->|Loading| D[SplashScreen]
+    C -->|Unauthenticated| E[AuthNavigator]
+    C -->|Authenticated| F[MainNavigator]
+    
+    E --> G[LoginScreen]
+    G --> H[CompleteProfileScreen]
+    H --> F
+    
+    F --> I{Role Evaluation}
+    I -->|Admin Priority| J[AdminNavigator]
+    I -->|Parent Priority| K[ParentNavigator]
+    I -->|Guest Priority| L[GuestNavigator]
+    
+    J --> M[AdminOnboardingNavigator]
+    M --> N[SchoolProfileScreen]
+    N --> O[CreateGradesScreen]
+    O --> P[UploadLearnersScreen]
+    P --> Q[SendInvitesScreen]
+    Q --> R[DashboardTourScreen]
+    R --> S{Finish Tour}
+    S -->|Navigate| T[AdminDashboard]
+    
+    subgraph AdminDashboard
+        T --> U[MessagesTab]
+        T --> V[NewslettersTab]
+        T --> W[ResourcesTab]
+        T --> X[TeachersTab]
+        T --> Y[LearnersTab]
+        T --> Z[InvitationsTab]
+    end
+    
+    J --> AA[Role Switch Context]
+    K --> AA
+    L --> AA
+    AA --> AB[RoleSwitchButton]
+    AB --> AC{Valid Role?}
+    AC -->|Yes| AD[Switch Navigator]
+    AC -->|No| AE[Show Error]
+    
+    style A fill:#e1f5fe
+    style F fill:#f3e5f5
+    style J fill:#e8f5e8
+    style K fill:#fff3e0
+    style L fill:#fce4ec
+    style AA fill:#f0f4c3
+```
 
-2. **`AuthNavigator.tsx`**: A `StackNavigator` that handles all screens related to authentication:
-   - `LoginScreen` - Primary authentication interface
-   - `CompleteProfileScreen` - For users without complete profile information
+## Core Navigation Components
 
-3. **`MainNavigator.tsx`**: The core of our advanced role-based logic. Once authenticated, this component:
-   - **Priority Routing**: Evaluates roles in strict order (Admin > Parent > Guest)
-   - **Runtime Role Switching**: Allows users to change roles with validation
-   - **Context API**: Provides `useRoleSwitch` hook to child components
-   - **Dynamic Navigation**: Inspects `user.roles` array and renders appropriate navigator
-   - **Fallback Systems**: Comprehensive error handling and logging
+### 1. AppNavigator.tsx
+The single entry point within the `NavigationContainer`. It acts as a switch, deciding which primary flow to render:
+- **Loading State**: Renders `SplashScreen` while `AuthContext` is initializing
+- **Unauthenticated**: Renders `AuthNavigator` if no user is logged in
+- **Authenticated**: Renders `MainNavigator` if a user is logged in
 
-4. **Role-Specific Navigators** (`AdminNavigator.tsx`, `ParentNavigator.tsx`, `GuestNavigator.tsx`):
-   - Self-contained `TabNavigator` or `StackNavigator` components
-   - Define specific user experiences for each role
-   - Can contain embedded `RoleSwitchButton` components
-   - Modular design for independent development and maintenance
+### 2. AuthNavigator.tsx
+A `StackNavigator` that handles all screens related to authentication:
+- `LoginScreen` - Primary authentication interface
+- `CompleteProfileScreen` - For users without complete profile information
+
+### 3. MainNavigator.tsx
+The core of our advanced role-based logic. Once authenticated, this component:
+- **Priority Routing**: Evaluates roles in strict order (Admin > Parent > Guest)
+- **Runtime Role Switching**: Allows users to change roles with validation
+- **Context API**: Provides `useRoleSwitch` hook to child components
+- **Dynamic Navigation**: Inspects `user.roles` array and renders appropriate navigator
+- **Fallback Systems**: Comprehensive error handling and logging
+
+### 4. Role-Specific Navigators
+- **AdminNavigator.tsx**: Admin-specific navigation with onboarding flow
+- **ParentNavigator.tsx**: Parent-focused navigation and features
+- **GuestNavigator.tsx**: Public-facing navigation for guests
+
+## Admin Onboarding Flow
+
+The admin experience includes a comprehensive onboarding process:
+
+```mermaid
+graph TD
+    A[AdminOnboardingNavigator] --> B[SchoolProfileScreen]
+    B --> C[CreateGradesScreen]
+    C --> D[UploadLearnersScreen]
+    D --> E[SendInvitesScreen]
+    E --> F[DashboardTourScreen]
+    F --> G{Finish Tour}
+    G -->|Navigate| H[AdminDashboard]
+    
+    subgraph AdminDashboard
+        H --> I[MessagesTab]
+        H --> J[NewslettersTab]
+        H --> K[ResourcesTab]
+        H --> L[TeachersTab]
+        H --> M[LearnersTab]
+        H --> N[InvitationsTab]
+    end
+    
+    style A fill:#e8f5e8
+    style H fill:#c8e6c9
+    style I fill:#f1f8e9
+    style J fill:#f1f8e9
+    style K fill:#f1f8e9
+    style L fill:#f1f8e9
+    style M fill:#f1f8e9
+    style N fill:#f1f8e9
+```
 
 ## Key Principles
 
@@ -151,6 +239,32 @@ const RoleSwitchButton: React.FC<RoleSwitchButtonProps> = ({
 
 The navigation system implements a robust error handling system with multiple fallback layers:
 
+```mermaid
+graph TD
+    A[Navigation Error] --> B{Role Validation}
+    B -->|Valid| C[Continue Navigation]
+    B -->|Invalid| D[Priority Fallback]
+    
+    D --> E{Check Highest Priority Role}
+    E -->|Found| F[Switch to Priority Role]
+    E -->|Not Found| G[Natural Role Fallback]
+    
+    G --> H{Check User Roles}
+    H -->|Has Roles| I[Use Default Role]
+    H -->|No Roles| J[Guest Fallback]
+    
+    J --> K{Guest Available?}
+    K -->|Yes| L[Guest Navigator]
+    K -->|No| M[Splash Fallback]
+    
+    M --> N[Critical Error Handler]
+    N --> O[Show Error Screen]
+    
+    style A fill:#ffcdd2
+    style N fill:#f44336
+    style O fill:#d32f2f
+```
+
 1. **Role Validation**: Check if user has target role before switching
 2. **Priority Fallback**: Fall back to highest priority role if forced role becomes invalid
 3. **Natural Role Fallback**: Default to user's natural highest priority role
@@ -211,12 +325,22 @@ schoolheadofficemobile/
 │   │   └── LoadingSpinner.tsx     # Loading states
 │   │
 │   ├── navigation/
+│   │   └── adminDashboard/
+│   │           ├── HomeTabNavigator.tsx
+│   │           ├── CommunicationTabNavigator.tsx
+│   │           ├── LearnTabNavigator.tsx
+│   │           └── AdminTabNavigator.tsx
 │   │   ├── AppNavigator.tsx       # Root navigator (entry point)
 │   │   ├── AuthNavigator.tsx      # Authentication stack
 │   │   ├── MainNavigator.tsx      # Role router with switching logic
 │   │   ├── AdminNavigator.tsx     # Admin tab navigator
+│   │   ├── AdminOnboardingNavigator.tsx     # Admin Onboarding tab navigator
 │   │   ├── ParentNavigator.tsx    # Parent tab navigator
+│   │   ├── ParentOnboardingNavigator.tsx    # Parent Onboarding tab navigator
 │   │   ├── GuestNavigator.tsx     # Guest tab navigator
+│   │   ├── GuestOnboardingNavigator.tsx     # Guest Onboardingtab navigator
+│   │   ├── RootNavigation.tsx     # global navigation helper
+│   │   ├── ScreenOptions.ts               # Navigation exports
 │   │   ├── index.ts               # Navigation exports
 │   │   └── README.md              # This documentation
 │   │
@@ -224,7 +348,13 @@ schoolheadofficemobile/
 │   │   ├── admin/
 │   │   │   ├── AdminDashboardScreen.tsx  # Main admin interface
 │   │   │   ├── UserManagementScreen.tsx  # User administration
-│   │   │   └── ReportsScreen.tsx         # System reports
+│   │   │   ├── ReportsScreen.tsx         # System reports
+│   │   │   └── onboarding/
+│   │   │       ├── SchoolProfileScreen.tsx
+│   │   │       ├── CreateGradesScreen.tsx
+│   │   │       ├── UploadLearnersScreen.tsx
+│   │   │       ├── SendInvitesScreen.tsx
+│   │   │       └── DashboardTourScreen.tsx
 │   │   ├── parent/
 │   │   │   ├── ParentDashboardScreen.tsx # Parent main interface
 │   │   │   ├── ChildProfileScreen.tsx    # Child management
@@ -254,53 +384,6 @@ schoolheadofficemobile/
 │       ├── Auth.ts             # Authentication types
 │       └── Common.ts           # Shared type definitions
 ```
-
-## Navigation Flow Diagrams
-
-### 1. App Launch Flow
-```
-App Start → AppNavigator → Check Auth State
-                        ↓
-                   [AuthContext Loading]
-                        ↓
-                   SplashScreen
-```
-
-### 2. Authentication Flow
-```
-Unauthenticated → AuthNavigator → LoginScreen
-                                    ↓
-                              [Auth Success]
-                                    ↓
-                           CompleteProfileScreen (if needed)
-                                    ↓
-                              [Profile Complete]
-                                    ↓
-                               MainNavigator
-```
-
-### 3. Main Navigation Flow
-```
-Authenticated → MainNavigator → Determine Active Role → Role-Specific Navigator
-                             ↓                       ↓
-                    [Priority Evaluation]    → Admin: AdminNavigator
-                             ↓                → Parent: ParentNavigator  
-                    [Role Available Check]   → Guest: GuestNavigator
-                             ↓
-                    [Fallback if needed]
-```
-
-### 4. Role Switching Flow
-```
-User Action → RoleSwitchButton → Validate Role → Update Context → Re-render Navigator
-                               ↓                              ↓
-                        [Role Check Failed]              [Success]
-                               ↓                              ↓
-                        Show Error Message           Update Current Role
-                                                           ↓
-                                                    Navigate to New Role
-```
-                       
 
 ## API Reference
 
@@ -387,11 +470,26 @@ type AuthStackParamList = {
   CompleteProfile: { userId: string };
 };
 
+// Admin onboarding stack
+type AdminOnboardingStackParamList = {
+  SchoolProfile: undefined;
+  CreateGrades: undefined;
+  UploadLearners: undefined;
+  SendInvites: undefined;
+  DashboardTour: undefined;
+};
+
 // Role-specific param lists
 type AdminTabParamList = {
   AdminDashboard: undefined;
   UserManagement: undefined;
   Reports: { reportType?: string };
+  Messages: undefined;
+  Newsletters: undefined;
+  Resources: undefined;
+  Teachers: undefined;
+  Learners: undefined;
+  Invitations: undefined;
   Settings: undefined;
 };
 
@@ -416,10 +514,31 @@ type GuestTabParamList = {
 
 The system evaluates roles in this strict priority order:
 
+```mermaid
+graph LR
+    A[Admin] --> B[Parent] --> C[Guest]
+    
+    subgraph Priority Level 1
+        A
+    end
+    
+    subgraph Priority Level 2
+        B
+    end
+    
+    subgraph Priority Level 3
+        C
+    end
+    
+    style A fill:#e8f5e8
+    style B fill:#fff3e0
+    style C fill:#fce4ec
+```
+
 1. **Admin** (`admin`)
    - Highest priority, full system access
    - Can manage users, view reports, configure system
-   - Access to all administrative functions
+   - Access to all administrative functions and onboarding flow
 
 2. **Parent** (`parent`)
    - Medium priority, child-related access
@@ -454,24 +573,6 @@ const AdminNavigator = () => {
       {/* Tab screens */}
     </Tab.Navigator>
   );
-};
-```
-
-### Environment Configuration
-
-```tsx
-// Navigation configuration based on environment
-const NavigationConfig = {
-  development: {
-    enableDebugLogging: true,
-    showRoleIndicator: true,
-    allowRoleForcing: true,
-  },
-  production: {
-    enableDebugLogging: false,
-    showRoleIndicator: false,
-    allowRoleForcing: false,
-  }
 };
 ```
 
@@ -561,26 +662,6 @@ const logNavigationEvent = (event: string, data: any) => {
 };
 ```
 
-### 4. Performance Optimization
-
-```tsx
-// Memoize navigation components to prevent unnecessary re-renders
-const AdminNavigator = React.memo(() => {
-  // Navigator implementation
-});
-
-// Use React.lazy for code splitting large navigators
-const ParentNavigator = React.lazy(() => import('./ParentNavigator'));
-
-// Implement proper loading states
-const NavigatorWrapper = ({ children, isLoading }) => {
-  if (isLoading) {
-    return <NavigationSkeleton />;
-  }
-  return children;
-};
-```
-
 ## Testing Strategy
 
 ### Unit Tests
@@ -631,58 +712,21 @@ describe('Navigation Integration', () => {
     });
   });
   
-  test('should handle role switching', async () => {
-    const { getByText, waitFor } = renderWithAuth(<MainNavigator />);
+  test('should handle admin onboarding flow', async () => {
+    const { getByText, waitFor } = renderWithAuth(<AdminNavigator />);
     
-    // Should show admin view initially
-    expect(getByText('Admin Dashboard')).toBeInTheDocument();
+    // Should start with school profile
+    expect(getByText('School Profile')).toBeInTheDocument();
     
-    // Switch to parent role
-    fireEvent.press(getByText('Switch to Parent'));
+    // Navigate through onboarding
+    fireEvent.press(getByText('Next'));
     
     await waitFor(() => {
-      expect(getByText('Parent Dashboard')).toBeInTheDocument();
+      expect(getByText('Create Grades')).toBeInTheDocument();
     });
   });
 });
 ```
-
-### E2E Tests
-
-```tsx
-// End-to-end navigation tests
-describe('E2E Navigation', () => {
-  test('complete user journey', async () => {
-    // Test full user flow from login to role switching
-    await device.launchApp();
-    await element(by.id('loginButton')).tap();
-    await element(by.id('adminDashboard')).tap();
-    await element(by.id('roleSwitchButton')).tap();
-    await element(by.text('Parent')).tap();
-    await expect(element(by.id('parentDashboard'))).toBeVisible();
-  });
-});
-```
-
-## Versioning & Compliance
-
-### Standards Compliance
-- **NASA-STD-8739.8**: Error handling and fault tolerance implementation
-- **NASA-HDBK-8709.22**: Comprehensive logging and monitoring standards
-- **ISO 25010**: Software quality characteristics and metrics
-- **WCAG 2.1**: Accessibility guidelines compliance
-
-### Version Control
-- **Semantic Versioning**: All components strictly follow semver (MAJOR.MINOR.PATCH)
-- **Change Tracking**: Git history with detailed commit messages
-- **Release Notes**: Comprehensive documentation of changes
-- **Migration Guides**: Clear upgrade paths between versions
-
-### Quality Assurance
-- **Code Coverage**: Minimum 90% test coverage for navigation logic
-- **Performance Monitoring**: Navigation timing and render performance
-- **Security Audits**: Regular security reviews of authentication flows
-- **Accessibility Testing**: Screen reader compatibility and navigation
 
 ## Troubleshooting
 
@@ -704,95 +748,23 @@ console.log('Current role from context:', currentRole);
 console.log('Switch function available:', typeof switchRole === 'function');
 ```
 
-**Solutions**:
-- Verify user has target role in `user.roles` array
-- Ensure `RoleSwitchContext.Provider` wraps the component tree
-- Check console for validation warnings
-- Verify `MainNavigator` is properly handling role changes
-
-#### 2. Navigation Loops
-**Symptoms**: App continuously navigates between screens
-
-**Debugging Steps**:
-```tsx
-// Add navigation listeners
-useEffect(() => {
-  const unsubscribe = navigation.addListener('state', (e) => {
-    console.log('[Navigation] State changed:', e.data.state);
-  });
-  return unsubscribe;
-}, [navigation]);
-```
+#### 2. Admin Onboarding Flow Issues
+**Symptoms**: Users stuck in onboarding or skipping steps
 
 **Solutions**:
-- Check for circular navigation logic in `MainNavigator`
-- Verify role priority configuration
-- Ensure fallback mechanisms don't create loops
-- Review conditional rendering logic
+- Verify onboarding completion status in user profile
+- Check navigation stack configuration
+- Ensure proper step validation
+- Review onboarding context state
 
-#### 3. Type Errors
-**Symptoms**: TypeScript compilation errors in navigation
-
-**Solutions**:
-- Update `Navigation.ts` type definitions
-- Ensure screen components match parameter lists
-- Verify prop types in navigator configurations
-- Check for missing type imports
-
-#### 4. Authentication State Issues
-**Symptoms**: Navigation doesn't respond to auth state changes
-
-**Debugging Steps**:
-```tsx
-// Monitor auth state
-useEffect(() => {
-  console.log('[Auth] State changed:', {
-    isAuthenticated,
-    user: user?.id,
-    isLoading
-  });
-}, [isAuthenticated, user, isLoading]);
-```
+#### 3. Navigation Performance Issues
+**Symptoms**: Slow navigation transitions or memory leaks
 
 **Solutions**:
-- Verify `AuthContext` is properly providing state
-- Check for async timing issues
-- Ensure proper loading state handling
-- Review authentication flow logic
-
-### Debug Mode
-Enable comprehensive debug logging:
-
-```tsx
-// In MainNavigator.tsx
-const DEBUG_MODE = __DEV__ && true;
-
-useEffect(() => {
-  if (DEBUG_MODE) {
-    console.log('[Navigation] Debug mode enabled');
-    console.log('[Navigation] User:', user);
-    console.log('[Navigation] Available roles:', user?.roles);
-    console.log('[Navigation] Current role:', currentRole);
-    console.log('[Navigation] Forced mode:', forcedMode);
-  }
-}, [user, currentRole, forcedMode]);
-```
-
-### Performance Debugging
-
-```tsx
-// Monitor navigation performance
-import { InteractionManager } from 'react-native';
-
-const trackNavigationPerformance = (screenName: string) => {
-  const startTime = Date.now();
-  
-  InteractionManager.runAfterInteractions(() => {
-    const endTime = Date.now();
-    console.log(`[Navigation] ${screenName} render time: ${endTime - startTime}ms`);
-  });
-};
-```
+- Implement lazy loading for heavy screens
+- Optimize re-renders with React.memo
+- Use navigation focus listeners appropriately
+- Monitor memory usage in development
 
 ## Contributing
 
@@ -812,13 +784,7 @@ const trackNavigationPerformance = (screenName: string) => {
    - Update type definitions for new screens
    - Add NASA-style logging for major functions
    - Update this README for new features
-   - Include inline code comments for complex logic
-
-4. **Testing Requirements**
-   - Unit tests for all navigation logic
-   - Integration tests for user flows
-   - E2E tests for critical paths
-   - Performance benchmarks for navigation timing
+   - Include Mermaid diagrams for complex flows
 
 ### Pull Request Checklist
 
@@ -826,32 +792,24 @@ const trackNavigationPerformance = (screenName: string) => {
 - [ ] Code coverage meets minimum threshold
 - [ ] TypeScript compilation successful
 - [ ] ESLint/Prettier checks pass
-- [ ] Documentation updated
+- [ ] Documentation updated with Mermaid diagrams
 - [ ] Navigation flows tested manually
 - [ ] Performance impact assessed
 - [ ] Accessibility guidelines followed
 
-### Release Process
+## Versioning & Compliance
 
-1. **Feature Development**
-   - Create feature branch from `develop`
-   - Implement changes with tests
-   - Update documentation
+### Standards Compliance
+- **NASA-STD-8739.8**: Error handling and fault tolerance implementation
+- **NASA-HDBK-8709.22**: Comprehensive logging and monitoring standards
+- **ISO 25010**: Software quality characteristics and metrics
+- **WCAG 2.1**: Accessibility guidelines compliance
 
-2. **Code Review**
-   - Peer review with navigation team
-   - Security review for auth-related changes
-   - Performance review for critical paths
-
-3. **Release Preparation**
-   - Update version numbers
-   - Generate changelog
-   - Create migration guide if needed
-
-4. **Deployment**
-   - Deploy to staging environment
-   - Run full test suite
-   - Deploy to production with monitoring
+### Version Control
+- **Semantic Versioning**: All components strictly follow semver (MAJOR.MINOR.PATCH)
+- **Change Tracking**: Git history with detailed commit messages
+- **Release Notes**: Comprehensive documentation of changes
+- **Migration Guides**: Clear upgrade paths between versions
 
 ## License
 
@@ -860,6 +818,6 @@ This navigation system is part of the School Head Office Mobile application. All
 ---
 
 **Maintained by**: Navigation Team  
-**Last Updated**: [Current Date]  
-**Version**: 2.1.0  
-**Next Review**: [Review Date]
+**Last Updated**: July 16, 2025  
+**Version**: 2.2.0  
+**Next Review**: August 16, 2025

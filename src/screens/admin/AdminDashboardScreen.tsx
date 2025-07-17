@@ -1,97 +1,171 @@
 /**
- * @component AdminNavigator
- * @description Tab navigator for users with the 'admin' role, using dynamic theming via ThemeContext.
- *              Combines existing tabs with new 4-tab structure.
+ * @component AdminDashboardScreen
+ * @description The main dashboard screen for users with the 'admin' role, providing access to administrative functions.
  * @author kagiso
- * @version 1.3.0
+ * @version 1.0.0
  */
 
 import React from 'react';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  View,
+  Text,
+  StyleSheet,
+  SafeAreaView,
+  TouchableOpacity,
+  ScrollView,
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useAuth } from '../../../auth/AuthContext';
+import { colors } from '../../theme/colors';
+import { typography } from '../../theme/typography';
+// Correct import for react-native-vector-icons
 import Icon from 'react-native-vector-icons/Ionicons';
-import { useAppTheme } from '../../theme/ThemeContext';
 
-// Your existing screens
-import AdminDashboardScreen from '../../screens/admin/AdminDashboardScreen';
-import ProfileScreen from '../../screens/admin/onboarding/SchoolProfileScreen';
+// Define a type for the action cards for better maintainability
+type AdminAction = {
+  title: string;
+  description: string;
+  icon: string; // Icon name string for Ionicons
+  screen: string; // The screen name to navigate to
+  color: string;
+};
 
-// New tab navigators (make sure these are implemented)
-import HomeTabNavigator from '../../navigation/adminDashboard/HomeTabNavigator';
-import CommunicationTabNavigator from '../../navigation/adminDashboard/CommunicationTabNavigator';
-import LearnTabNavigator from '../../navigation/adminDashboard/LearnTabNavigator';
-import AdminTabNavigator from '../../navigation/adminDashboard/AdminTabNavigator';
+// These actions will eventually navigate to real screens
+const adminActions: AdminAction[] = [
+  {
+    title: 'Manage Users',
+    description: 'View, edit, or suspend user accounts.',
+    icon: 'people-sharp',
+    screen: 'ManageUsers', // This should match a name in AdminTabParamList or another stack
+    color: '#3498db',
+  },
+  {
+    title: 'View Reports',
+    description: 'Access application usage and activity reports.',
+    icon: 'stats-chart',
+    screen: 'Reports',
+    color: '#2ecc71',
+  },
+  {
+    title: 'System Settings',
+    description: 'Configure application-wide settings.',
+    icon: 'settings-sharp',
+    screen: 'SystemSettings',
+    color: '#9b59b6',
+  },
+  {
+    title: 'Content Moderation',
+    description: 'Review and approve user-generated content.',
+    icon: 'shield-checkmark',
+    screen: 'ModerationQueue',
+    color: '#f1c40f',
+  },
+];
 
-const Tab = createBottomTabNavigator();
+/**
+ * Renders the primary dashboard for an administrator. It displays a personalized welcome
+ * message and a grid of action cards for navigating to various management sections of the app.
+ *
+ * This component depends on the `useAuth` hook for user data and `useNavigation` for routing.
+ *
+ * @returns {JSX.Element} The rendered admin dashboard screen.
+ */
+export default function AdminDashboardScreen(): JSX.Element {
+  const { user } = useAuth();
+  const navigation = useNavigation();
 
-export default function AdminNavigator(): JSX.Element {
-  const { primaryColor } = useAppTheme();
-
-  console.log('[Navigation] Rendering AdminNavigator with theme color:', primaryColor);
+  const handleActionPress = (action: AdminAction) => {
+    console.log(`[AdminDashboard] Navigating to ${action.screen}...`);
+    // In a real implementation, you would navigate:
+    // navigation.navigate(action.screen);
+    // For now, we'll just log it.
+  };
 
   return (
-    <Tab.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false, // Hide header for all tabs, customize in nested navigators if needed
-        tabBarActiveTintColor: primaryColor,
-        tabBarInactiveTintColor: 'gray',
-        tabBarStyle: {
-          backgroundColor: '#f5f5f5',
-        },
-        tabBarIcon: ({ color, size }) => {
-          let iconName = 'apps-outline';
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView style={styles.container}>
+        <View style={styles.headerContainer}>
+          <Text style={styles.title}>Admin Dashboard</Text>
+          <Text style={styles.subtitle}>
+            Welcome back, {user?.name || 'Admin'}!
+          </Text>
+        </View>
 
-          switch (route.name) {
-            case 'Home':
-              iconName = 'home-outline';
-              break;
-            case 'Communication':
-              iconName = 'chatbubble-ellipses-outline';
-              break;
-            case 'Learn':
-              iconName = 'school-outline';
-              break;
-            case 'Admin':
-              iconName = 'settings-outline';
-              break;
-            case 'AdminDashboard':
-              iconName = 'speedometer-outline';
-              break;
-            case 'Profile':
-              iconName = 'person-outline';
-              break;
-          }
-
-          return <Icon name={iconName} size={size} color={color} />;
-        },
-      })}
-    >
-      {/* New 4-tab structure */}
-      <Tab.Screen name="Home" component={HomeTabNavigator} />
-      <Tab.Screen name="Communication" component={CommunicationTabNavigator} />
-      <Tab.Screen name="Learn" component={LearnTabNavigator} />
-      <Tab.Screen name="Admin" component={AdminTabNavigator} />
-
-      {/* Your existing tabs */}
-      <Tab.Screen
-        name="AdminDashboard"
-        component={AdminDashboardScreen}
-        options={{
-          tabBarLabel: 'Dashboard',
-          headerShown: true,
-          headerStyle: { backgroundColor: primaryColor },
-          headerTintColor: '#fff',
-        }}
-      />
-      <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{
-          tabBarLabel: 'Profile',
-          headerShown: true,
-          headerStyle: { backgroundColor: primaryColor },
-          headerTintColor: '#fff',
-        }}
-      />
-    </Tab.Navigator>
+        <View style={styles.actionsGrid}>
+          {adminActions.map((action) => (
+            <TouchableOpacity
+              key={action.title}
+              style={styles.actionCard}
+              onPress={() => handleActionPress(action)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.iconContainer, { backgroundColor: action.color }]}>
+                <Icon name={action.icon} size={32} color={colors.white} />
+              </View>
+              <Text style={styles.actionTitle}>{action.title}</Text>
+              <Text style={styles.actionDescription}>{action.description}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.lightGray,
+  },
+  container: {
+    flex: 1,
+    padding: 16,
+  },
+  headerContainer: {
+    marginBottom: 24,
+  },
+  title: {
+    ...typography.h1,
+    color: colors.primary,
+    marginBottom: 4,
+  },
+  subtitle: {
+    ...typography.p,
+    fontSize: 18,
+    color: colors.textSecondary,
+  },
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  actionCard: {
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    padding: 16,
+    width: '48%', // Two cards per row with some space
+    marginBottom: 16,
+    alignItems: 'flex-start',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  iconContainer: {
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  actionTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  actionDescription: {
+    fontSize: 13,
+    color: colors.textSecondary,
+    lineHeight: 18,
+  },
+});

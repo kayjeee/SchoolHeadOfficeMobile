@@ -19,11 +19,14 @@ import ConfirmationModal from '../../../components/organisms/ConfirmationModal';
 
 import { nasaLog } from '../../../../auth/nasaLogger';
 
+// Import the global navigate helper for cross-navigator navigation
+import { navigate } from '../../../navigation/RootNavigation';
+
 const { width } = Dimensions.get('window');
 
 type DashboardTourScreenProps = {
   navigation: StackNavigationProp<AdminOnboardingStackParamList, 'DashboardTour'>;
-  onCompleteOnboarding: () => void;
+  onCompleteOnboarding?: () => void; // Optional - fallback to global navigate if not provided
 };
 
 const tourSteps = [
@@ -60,39 +63,75 @@ const DashboardTourScreen: React.FC<DashboardTourScreenProps> = ({
   const [currentStep, setCurrentStep] = useState(0);
   const [showSkipConfirm, setShowSkipConfirm] = useState(false);
 
+  /**
+   * Completes the onboarding process.
+   * If an `onCompleteOnboarding` prop is provided, it calls that function.
+   * Otherwise, it uses the global `navigate` helper to go to the Admin Dashboard.
+   */
+  const completeOnboarding = () => {
+    if (onCompleteOnboarding) {
+      nasaLog('INFO', 'DashboardTourScreen', 'Using onCompleteOnboarding prop to complete tour.');
+      onCompleteOnboarding();
+    } else {
+      nasaLog('WARN', 'DashboardTourScreen', 'onCompleteOnboarding prop missing, using global navigate to AdminDashboard.');
+      // Navigate from root: 'Main' is the name of the MainNavigator in AppNavigator,
+      // 'Admin' is the name of the AdminNavigator within MainNavigator,
+      // 'AdminDashboard' is the name of the screen within AdminNavigator.
+      navigate('Main', {
+        screen: 'Admin',
+        params: { screen: 'AdminDashboard' },
+      });
+    }
+  };
+
+  /**
+   * Handles the progression to the next step in the tour or completes the onboarding.
+   */
   const handleNext = () => {
     nasaLog('INFO', 'DashboardTourScreen', `Next pressed on step ${currentStep + 1}`);
     if (currentStep < tourSteps.length - 1) {
       setCurrentStep(currentStep + 1);
     } else {
-      nasaLog('INFO', 'DashboardTourScreen', 'Completed last step, completing onboarding');
-      onCompleteOnboarding();
+      nasaLog('INFO', 'DashboardTourScreen', 'Completed last step, triggering onboarding completion.');
+      completeOnboarding();
     }
   };
 
+  /**
+   * Handles going back to the previous step or navigating back in the stack.
+   */
   const handleBack = () => {
     nasaLog('INFO', 'DashboardTourScreen', `Back pressed on step ${currentStep + 1}`);
     if (currentStep > 0) {
       setCurrentStep(currentStep - 1);
     } else {
-      nasaLog('INFO', 'DashboardTourScreen', 'At first step, navigating back');
+      nasaLog('INFO', 'DashboardTourScreen', 'At first step, navigating back in stack.');
       navigation.goBack();
     }
   };
 
+  /**
+   * Shows the skip confirmation modal.
+   */
   const handleSkip = () => {
-    nasaLog('INFO', 'DashboardTourScreen', 'Skip pressed, showing confirmation modal');
+    nasaLog('INFO', 'DashboardTourScreen', 'Skip pressed, showing confirmation modal.');
     setShowSkipConfirm(true);
   };
 
+  /**
+   * Confirms skipping the tour and completes onboarding.
+   */
   const confirmSkip = () => {
-    nasaLog('INFO', 'DashboardTourScreen', 'Skip confirmed, completing onboarding');
+    nasaLog('INFO', 'DashboardTourScreen', 'Skip confirmed, completing onboarding.');
     setShowSkipConfirm(false);
-    onCompleteOnboarding();
+    completeOnboarding();
   };
 
+  /**
+   * Cancels skipping the tour.
+   */
   const cancelSkip = () => {
-    nasaLog('INFO', 'DashboardTourScreen', 'Skip cancelled');
+    nasaLog('INFO', 'DashboardTourScreen', 'Skip cancelled.');
     setShowSkipConfirm(false);
   };
 
