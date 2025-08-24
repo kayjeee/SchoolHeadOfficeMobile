@@ -1,0 +1,17 @@
+query GetSchoolProfile($id: ID!) {
+  school(id: $id) {
+    id
+    schoolName
+    schoolEmail
+    schoolPhone
+    schoolAddress
+    schoolLogoUri
+  }
+}
+
+query GetSchoolList {
+  schools {
+    id
+    schoolName
+  }
+}

@@ -6,7 +6,7 @@
  */
 
 // Import the School interface as it will be part of the UserProfile when populated
-import { School } from './School'; // Assuming School.ts defines the School interface
+import { School } from './School';
 
 /**
  * @typedef {string} UserRole
@@ -31,8 +31,20 @@ export interface OnboardingStatus {
   /** Whether the user has sent invitation emails to stakeholders */
   sendInvites: boolean;
   
+  /** Whether the admin user has completed their specific onboarding steps. */
+  adminOnboardingCompleted: boolean;
+
+  /** Whether the parent user has completed their specific onboarding steps. */
+  parentOnboardingCompleted: boolean;
+
+  /** Whether the guest user has completed their specific onboarding steps. */
+  guestOnboardingCompleted: boolean;
+  
   /** Whether the entire onboarding process has been completed */
   completed: boolean;
+
+  /** Timestamp of the last update to the onboarding status. */
+  lastUpdated: string | Date | null;
 }
 
 /**
@@ -58,20 +70,24 @@ export interface UserProfile {
   /** An array of roles assigned to the user */
   roles: UserRole[];
   
-  /** 
-   * An array of string IDs for schools associated with the user.
+  /** * An array of string IDs for schools associated with the user.
    * This comes directly from the backend (MongoDB's has_and_belongs_to_many association).
    */
   school_ids?: string[];
   
-  /** 
-   * An optional array of fully populated School objects.
+  /** * An optional array of fully populated School objects.
    * This is typically available when the 'school_ids' association is populated
    * by GraphQL resolvers or other data fetching logic.
    */
   schools?: School[];
+
+  /** User's account status */
+  status: 'active' | 'inactive' | 'suspended' | 'deleted';
   
-  /** 
+  /** Timestamp of last login */
+  last_login: Date | string | null;
+
+  /**
    * Tracks the user's progress through the initial onboarding workflow.
    * This helps ensure new users complete all necessary setup steps.
    */
