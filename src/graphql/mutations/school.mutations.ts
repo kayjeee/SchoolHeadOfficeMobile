@@ -22,24 +22,25 @@ export const CREATE_SCHOOL_PROFILE = gql`
     }
   }
 `;
-
 export const UPDATE_SCHOOL = gql`
   mutation UpdateSchool(
     $id: ID!
-    $name: String
+    $schoolName: String
     $email: String
     $phone: String
     $address: String
     $logoUri: String
+    $theme: String
   ) {
     updateSchool(
       id: $id
       data: {
-        name: $name
+        schoolName: $schoolName
         email: $email
         phone: $phone
         address: $address
         logoUri: $logoUri
+        theme: $theme
       }
     ) {
       _id
@@ -49,8 +50,8 @@ export const UPDATE_SCHOOL = gql`
       address
       logoUri
       theme
-      createdAt
-      updatedAt
+      created_at
+      updated_at
     }
   }
 `;
