@@ -20,8 +20,6 @@ import type { AdminOnboardingStackParamList } from "../../../navigation/types";
 
 // Services
 import { useUserSchools, useUpdateSchoolProfile } from "../../../services/schoolService";
-import { useQuery } from "@apollo/client";
-import { GET_USER_SCHOOLS } from "../../../services/schoolService";
 import { nasaLog } from "../../../../auth/nasaLogger";
 import { SchoolProfileFormData } from "../../../types/School";
 import { useAuth } from "../../../../auth/AuthContext"; // Import auth context
@@ -262,8 +260,8 @@ const SchoolProfileScreen: React.FC<Props> = ({ navigation }) => {
           {
             text: "Continue",
             onPress: () => {
-              nasaLog("DEBUG", "SchoolProfileScreen", "Navigating to CreateGrades");
-              navigation.navigate("CreateGrades");
+              nasaLog("DEBUG", "CreateAdminMembersScreen", "Navigating to CreateAdminMembersScreen");
+              navigation.navigate("CreateAdminMembers");
             }
           }
         ]
