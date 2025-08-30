@@ -257,13 +257,18 @@ const SchoolProfileScreen: React.FC<Props> = ({ navigation }) => {
         "Success", 
         "School profile updated successfully!",
         [
-          {
-            text: "Continue",
-            onPress: () => {
-              nasaLog("DEBUG", "CreateAdminMembersScreen", "Navigating to CreateAdminMembersScreen");
-              navigation.navigate("CreateAdminMembers");
-            }
-          }
+           // NEW CODE:
+{
+  text: "Continue",
+  onPress: () => {
+    nasaLog("DEBUG", "SchoolProfileScreen", "Navigating to CreateAdminMembersScreen", {
+      schoolId: selectedSchoolId
+    });
+    navigation.navigate("CreateAdminMembers", {
+      schoolId: selectedSchoolId || school?._id || ""
+    });
+  }
+}
         ]
       );
 

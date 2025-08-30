@@ -7,21 +7,38 @@ export const CREATE_SCHOOL_PROFILE = gql`
     $schoolPhone: String!
     $schoolAddress: String!
     $schoolLogoUri: String
+    $adminUsers: [AdminUserInput!]
   ) {
-    createSchoolProfile(
-      schoolName: $schoolName
-      schoolEmail: $schoolEmail
-      schoolPhone: $schoolPhone
-      schoolAddress: $schoolAddress
-      schoolLogoUri: $schoolLogoUri
+    createSchool(
+      input: {
+        schoolName: $schoolName
+        email: $schoolEmail
+        phone: $schoolPhone
+        address: $schoolAddress
+        logoUri: $schoolLogoUri
+        adminUsers: $adminUsers
+      }
     ) {
-      id
+      _id
       schoolName
-      schoolEmail
-      schoolLogoUri
+      email
+      phone
+      address
+      logoUri
+      theme
+      adminUsers {
+        id
+        name
+        email
+        role
+        addedAt
+      }
+      created_at
+      updated_at
     }
   }
 `;
+
 export const UPDATE_SCHOOL = gql`
   mutation UpdateSchool(
     $id: ID!
@@ -31,6 +48,7 @@ export const UPDATE_SCHOOL = gql`
     $address: String
     $logoUri: String
     $theme: String
+    $adminUsers: [AdminUserInput!]
   ) {
     updateSchool(
       id: $id
@@ -41,6 +59,7 @@ export const UPDATE_SCHOOL = gql`
         address: $address
         logoUri: $logoUri
         theme: $theme
+        adminUsers: $adminUsers
       }
     ) {
       _id
@@ -50,6 +69,13 @@ export const UPDATE_SCHOOL = gql`
       address
       logoUri
       theme
+      adminUsers {
+        id
+        name
+        email
+        role
+        addedAt
+      }
       created_at
       updated_at
     }

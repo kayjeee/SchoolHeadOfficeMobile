@@ -8,13 +8,20 @@ export const GET_USER_SCHOOLS = gql`
       schools {
         _id
         schoolName
-        email
+        adminUsers {
+          id
+          name
+          email
+          role
+          addedAt
+        }
+        email        # Updated field name
         phone
         address
-        logoUri
+        logoUri      # Updated field name
         theme
-        created_at  # ← Change from createdAt
-        updated_at  # ← Change from updatedAt
+        created_at
+        updated_at
       }
     }
   }
