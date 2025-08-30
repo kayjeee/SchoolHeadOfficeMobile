@@ -34,8 +34,13 @@ export const CREATE_USER = gql`
       schools {
         _id
         schoolName
-        createdAt
-        updatedAt
+        email
+        phone
+        address
+        logoUri
+        theme
+        created_at
+        updated_at
       }
       onboardingStatus {
         createGrades
@@ -59,8 +64,13 @@ export const UPDATE_USER_ROLES = gql`
       schools {
         _id
         schoolName
-        createdAt
-        updatedAt
+        email
+        phone
+        address
+        logoUri
+        theme
+        created_at
+        updated_at
       }
       onboardingStatus {
         createGrades
@@ -105,8 +115,13 @@ export const GET_USER_BY_AUTH0_ID = gql`
       schools {
         _id
         schoolName
-        createdAt
-        updatedAt
+        email
+        phone
+        address
+        logoUri
+        theme
+        created_at
+        updated_at
       }
       onboardingStatus {
         createGrades
@@ -125,8 +140,13 @@ export const GET_USER_SCHOOLS = gql`
       schools {
         _id
         schoolName
-        createdAt
-        updatedAt
+        email
+        phone
+        address
+        logoUri
+        theme
+        created_at
+        updated_at
       }
     }
   }
@@ -144,8 +164,13 @@ export const GET_ALL_USERS = gql`
       schools {
         _id
         schoolName
-        createdAt
-        updatedAt
+        email
+        phone
+        address
+        logoUri
+        theme
+        created_at
+        updated_at
       }
       onboardingStatus {
         createGrades
@@ -181,8 +206,13 @@ export const GET_ONBOARDING_STATUS = gql`
 export interface School {
   _id: string;
   schoolName: string;
-  createdAt: string;
-  updatedAt: string;
+  email: string;
+  phone: string;
+  address: string;
+  logoUri: string;
+  theme: string;
+  created_at: string;
+  updated_at: string;
 }
 
 /**

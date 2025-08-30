@@ -156,76 +156,86 @@ You\'ve successfully run and modified your React Native App. :partying_face:
 ---
 ## Project Structure
 schoolheadofficemobile/
-auth/
-├── auth0Config.ts       # Auth0 configuration parameters.
-├── authGraphQL.ts       # GraphQL operations related to auth.
-├── authService.ts       # Main business logic & API calls.
-├── AuthContext.tsx      # Context provider for auth state.
-├── nasaLogger.ts        # NASA-style logging utility.
-└── README.md            
-src/
-├── components/
-│   │   └── atoms
-│   │            ├── 
-│   │   └── molecules
-│   │            ├── 
-│   │   └── orgarnisms
-│   │            ├── 
-│   │   └── screens
-│   │            ├── 
-│   │   └── templates
-│   │            ├── 
-│   ├── AuthButton.tsx
-│   ├── ...
-│   ├── ...
-│   ├── ...
-│   ├── ...
-│   ├── ...
-├── navigation/
-│   ├── AppNavigator.tsx     # NEW: Root navigator, decides between Auth/Main flows
-│   ├── AuthNavigator.tsx    # NEW: Stack for login screens
-│   ├── MainNavigator.tsx    # NEW: Conditional router for authenticated users
-│   ├── AdminNavigator.tsx   # NEW: Tab navigator for Admin role
-│   ├── GuestNavigator.tsx   # NEW: Tab navigator for Guest role    
-│   ├── ParentNavigator.tsx  # NEW: Tab navigator for Parent role
-│   ├── index.ts             # NEW: Exports for easy imports
-│   └── README.md            # NEW: High-level documentation
-├── screens/
-│   ├── admin/               # NEW: Role-specific screens
-│   │   └── AdminDashboardScreen.tsx
-│   │         onboarding/
-│   │            ├── AdminOnboardingNavigator.tsx    # Main Stack Navigator
-│   │            ├── CreateGradesScreen.tsx          # Grade creation interface
-│   │            ├── UploadLearnersScreen.tsx        # Learner upload interface
-│   │            ├── SendInvitesScreen.tsx           # SMS invitation interface
-│   │            ├── DashboardTourScreen.tsx           # dashboard
-│   │            ├── SchoolProfileScreen.tsx           # SchoolProfileScreen
-├── types.ts                        # TypeScript type definitions
-├── utils.ts                        # Utility functions
-├── constants.ts                    # Configuration constants
-└── index.ts                        # Main export file
-│   ├── guest/               # NEW: Role-specific screens
-│        ├── ContactScreen.tsx
-│        ├── GuestHomeScreen.tsx
-│        ├── PublicEventsScreen.tsx
-│        └── SchoolInfoScreen.tsx
-│   ├── parent/              # NEW: Role-specific screens
-│   │   └── ParentDashboardScreen.tsx
-│   ├── shared/              # NEW: Screens shared by multiple roles
-│   │   ├── HomeScreen.tsx
-│   │   └── ProfileScreen.tsx
-│   ├── auth/                # NEW: Authentication-related screens
-│   │   ├── LoginScreen.tsx
-│   │   └── CompleteProfileScreen.tsx # NEW: For users without email
-│   └── SplashScreen.tsx     # NEW: For initial loading
-├── theme/
-│   ├── colors.ts
-│   └── typography.ts
-└── types/                   # NEW: Centralized type definitions
-    ├── Navigation.ts
-    ├── User.ts
-    └── Common.ts
-└── services/                   # NEW: services
+## Project Structure
+schoolheadofficemobile/
+├── auth/
+│   ├── auth0Config.ts         # Auth0 configuration parameters.
+│   ├── authGraphQL.ts         # GraphQL operations related to auth.
+│   ├── authService.ts         # Main business logic & API calls.
+│   ├── AuthContext.tsx        # Context provider for auth state.
+│   ├── nasaLogger.ts          # NASA-style logging utility.
+│   └── README.md              
+├── src/
+│   ├── components/
+│   │   ├── atoms/
+│   │   │   ├──                 # Atomic components
+│   │   ├── molecules/
+│   │   │   ├──                 # Molecule components
+│   │   ├── organisms/
+│   │   │   ├──                 # Organism components
+│   │   ├── screens/
+│   │   │   ├──                 # Component-level screens
+│   │   ├── templates/
+│   │   │   ├──                 # Template components
+│   │   ├── AuthButton.tsx
+│   │   ├── PrimaryToggleSelector.tsx
+│   │   ├── ProgressBar.tsx
+│   │   ├── RoleSwitchButton.tsx
+│   │   ├── SchoolSwitcher.tsx
+│   │   └── ToggleSelector.tsx
+│   ├── mock/
+│   │   └── factories/
+│   │       ├── userFactory.ts
+│   │       ├── schoolFactory.ts
+│   │       ├── learnerFactory.ts
+│   │       └── index.ts        # Re-exports all factories
+│   ├── navigation/
+│   │   ├── AppNavigator.tsx          # Root navigator, decides between Auth/Main flows
+│   │   ├── AuthNavigator.tsx         # Stack for login screens
+│   │   ├── MainNavigator.tsx         # Conditional router for authenticated users
+│   │   ├── AdminNavigator.tsx        # Tab navigator for Admin role
+│   │   ├── GuestNavigator.tsx        # Tab navigator for Guest role
+│   │   ├── ParentNavigator.tsx       # Tab navigator for Parent role
+│   │   ├── index.ts                  # Exports for easy imports
+│   │   └── README.md                 # High-level documentation
+│   ├── screens/
+│   │   ├── admin/                    # Role-specific screens
+│   │   │   ├── AdminDashboardScreen.tsx
+│   │   │   └── onboarding/
+│   │   │       ├── AdminOnboardingNavigator.tsx    # Main Stack Navigator
+│   │   │       ├── CreateGradesScreen.tsx          # Grade creation interface
+│   │   │       ├── UploadLearnersScreen.tsx        # Learner upload interface
+│   │   │       ├── SendInvitesScreen.tsx           # SMS invitation interface
+│   │   │       ├── DashboardTourScreen.tsx         # Dashboard walkthrough
+│   │   │       └── SchoolProfileScreen.tsx         # School profile UI
+│   │   ├── guest/                   # Role-specific screens
+│   │   │   ├── ContactScreen.tsx
+│   │   │   ├── GuestHomeScreen.tsx
+│   │   │   ├── PublicEventsScreen.tsx
+│   │   │   └── SchoolInfoScreen.tsx
+│   │   ├── parent/                  # Role-specific screens
+│   │   │   └── ParentDashboardScreen.tsx
+│   │   ├── shared/                  # Screens shared by multiple roles
+│   │   │   ├── HomeScreen.tsx
+│   │   │   └── ProfileScreen.tsx
+│   │   ├── auth/                    # Authentication-related screens
+│   │   │   ├── LoginScreen.tsx
+│   │   │   └── CompleteProfileScreen.tsx  # For users without an email
+│   │   └── SplashScreen.tsx         # Initial loading screen
+│   ├── theme/
+│   │   ├── colors.ts
+│   │   └── typography.ts
+│   ├── types/                      # Centralized type definitions
+│   │   ├── Navigation.ts
+│   │   ├── User.ts
+│   │   └── Common.ts
+│   ├── services/                   # Service layer / API calls
+│   ├── types.ts                    # TypeScript type definitions
+│   ├── utils.ts                    # Utility functions
+│   ├── constants.ts                # Configuration constants
+│   └── index.ts                   # Main export file
+└── README.md
+
 ---
 ## Key Features
 

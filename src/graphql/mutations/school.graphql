@@ -1,0 +1,14 @@
+mutation CreateSchoolProfile($schoolName: String!, $schoolEmail: String!, $schoolPhone: String!, $schoolAddress: String!, $schoolLogoUri: String) {
+  createSchoolProfile(
+    schoolName: $schoolName,
+    schoolEmail: $schoolEmail,
+    schoolPhone: $schoolPhone,
+    schoolAddress: $schoolAddress,
+    schoolLogoUri: $schoolLogoUri
+  ) {
+    id
+    schoolName
+    schoolEmail
+    schoolLogoUri
+  }
+}
