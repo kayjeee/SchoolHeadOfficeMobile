@@ -74,8 +74,20 @@ const PRIMARY_ADMIN_ID = "primary";
 const CreateAdminMembersScreen: React.FC<
   CreateAdminMembersScreenProps
 > = ({ navigation, route }) => {
+  console.log("🏗️ CreateAdminMembersScreen: Component rendering", {
+    timestamp: new Date().toISOString(),
+    routeParams: route?.params,
+    schoolId: route?.params?.schoolId
+  });
+
   // Safe parameter handling with fallbacks
   const schoolId = route?.params?.schoolId;
+  
+  console.log("📋 CreateAdminMembersScreen: Initial state setup", {
+    schoolId,
+    hasSchoolId: !!schoolId,
+    schoolIdType: typeof schoolId
+  });
   
   // Form state - declare ALL hooks at the top level
   const [email, setEmail] = useState("");
@@ -85,6 +97,13 @@ const CreateAdminMembersScreen: React.FC<
   const [isUpdating, setIsUpdating] = useState(false);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [hasValidSchoolId, setHasValidSchoolId] = useState(!!schoolId);
+
+  console.log("🎯 CreateAdminMembersScreen: Hooks initialized", {
+    adminCount: admins.length,
+    isValid,
+    isUpdating,
+    hasValidSchoolId
+  });
 
   // GraphQL hooks - conditionally skip if no schoolId
   const { data, loading, error, refetch } = useQuery<SchoolQueryResponse>(
@@ -97,6 +116,14 @@ const CreateAdminMembersScreen: React.FC<
       notifyOnNetworkStatusChange: true,
       onError: (err) => {
         const errorMessage = err.message || "Unknown GraphQL error";
+        console.error("❌ CreateAdminMembersScreen: GraphQL Error", {
+          timestamp: new Date().toISOString(),
+          error: errorMessage,
+          errorDetails: err,
+          schoolId,
+          networkError: err.networkError,
+          graphQLErrors: err.graphQLErrors
+        });
         setQueryError(errorMessage);
         nasaLog("ERROR", "CreateAdminMembersScreen", "GraphQL query error", {
           error: errorMessage,
@@ -104,6 +131,14 @@ const CreateAdminMembersScreen: React.FC<
         });
       },
       onCompleted: (data) => {
+        console.log("✅ CreateAdminMembersScreen: GraphQL Query Completed", {
+          timestamp: new Date().toISOString(),
+          schoolId: data?.getSchoolById?._id,
+          schoolName: data?.getSchoolById?.schoolName,
+          adminCount: data?.getSchoolById?.adminUsers?.length || 0,
+          hasData: !!data?.getSchoolById,
+          adminUsers: data?.getSchoolById?.adminUsers
+        });
         setQueryError(null);
         nasaLog("DEBUG", "CreateAdminMembersScreen", "GraphQL query completed", {
           schoolId: data?.getSchoolById?._id,
@@ -118,8 +153,20 @@ const CreateAdminMembersScreen: React.FC<
 
   // Check for valid schoolId on mount and update
   useEffect(() => {
+    console.log("🔍 CreateAdminMembersScreen: useEffect - Validating schoolId", {
+      timestamp: new Date().toISOString(),
+      schoolId,
+      schoolIdTrimmed: schoolId?.trim?.(),
+      isString: typeof schoolId === 'string'
+    });
+
     const isValidSchoolId = schoolId && typeof schoolId === 'string' && schoolId.trim() !== '';
     setHasValidSchoolId(!!isValidSchoolId);
+    
+    console.log("📊 CreateAdminMembersScreen: SchoolId validation result", {
+      isValidSchoolId: !!isValidSchoolId,
+      willSkipQuery: !isValidSchoolId
+    });
     
     nasaLog("DEBUG", "CreateAdminMembersScreen", "Component initialized", {
       schoolId,
@@ -129,45 +176,100 @@ const CreateAdminMembersScreen: React.FC<
 
   // Initialize admins list when data is available
   useEffect(() => {
+    console.log("🔄 CreateAdminMembersScreen: useEffect - Processing school data", {
+      timestamp: new Date().toISOString(),
+      hasData: !!data?.getSchoolById,
+      schoolData: data?.getSchoolById,
+      existingAdminUsers: data?.getSchoolById?.adminUsers
+    });
+
     if (data?.getSchoolById) {
       try {
+        console.log("🏭 CreateAdminMembersScreen: Processing existing admin users", {
+          rawAdminUsers: data.getSchoolById.adminUsers,
+          adminUsersLength: data.getSchoolById.adminUsers?.length
+        });
+
         if (data.getSchoolById.adminUsers?.length) {
           const existingAdmins = data.getSchoolById.adminUsers
-            .filter(admin => admin && admin.id && admin.email && admin.name)
-            .map((admin) => ({
-              id: admin.id,
-              email: admin.email,
-              name: admin.name,
-              role: admin.role || "admin",
-              addedAt: admin.addedAt,
-            }));
+            .filter(admin => {
+              const isValid = admin && admin.id && admin.email && admin.name;
+              console.log("🔍 CreateAdminMembersScreen: Filtering admin", {
+                admin,
+                isValid,
+                hasId: !!admin?.id,
+                hasEmail: !!admin?.email,
+                hasName: !!admin?.name
+              });
+              return isValid;
+            })
+            .map((admin) => {
+              const mappedAdmin = {
+                id: admin.id,
+                email: admin.email,
+                name: admin.name,
+                role: admin.role || "admin",
+                addedAt: admin.addedAt,
+              };
+              console.log("🗂️ CreateAdminMembersScreen: Mapped admin", {
+                original: admin,
+                mapped: mappedAdmin
+              });
+              return mappedAdmin;
+            });
+          
+          console.log("✅ CreateAdminMembersScreen: Setting existing admins", {
+            existingAdminsCount: existingAdmins.length,
+            existingAdmins
+          });
           setAdmins(existingAdmins);
         } else {
           // Initialize with placeholder primary admin if none exist
-          setAdmins([{
+          const placeholderAdmin = {
             id: PRIMARY_ADMIN_ID,
             email: "your-email@school.edu",
             name: "You (Primary Admin)",
             role: "primary_admin",
-          }]);
+          };
+          console.log("🎯 CreateAdminMembersScreen: No existing admins, setting placeholder", {
+            placeholderAdmin
+          });
+          setAdmins([placeholderAdmin]);
         }
       } catch (initError) {
+        console.error("❌ CreateAdminMembersScreen: Error initializing admins", {
+          timestamp: new Date().toISOString(),
+          error: initError,
+          errorMessage: initError instanceof Error ? initError.message : String(initError),
+          errorStack: initError instanceof Error ? initError.stack : undefined
+        });
+        
         nasaLog("ERROR", "CreateAdminMembersScreen", "Error initializing admins", {
           error: initError instanceof Error ? initError.message : String(initError)
         });
+        
         // Fallback to primary admin
-        setAdmins([{
+        const fallbackAdmin = {
           id: PRIMARY_ADMIN_ID,
           email: "your-email@school.edu",
           name: "You (Primary Admin)",
           role: "primary_admin",
-        }]);
+        };
+        console.log("🚨 CreateAdminMembersScreen: Using fallback admin", {
+          fallbackAdmin
+        });
+        setAdmins([fallbackAdmin]);
       }
     }
   }, [data]);
 
   // Early return for missing schoolId - must be after all hooks
   if (!hasValidSchoolId) {
+    console.warn("⚠️ CreateAdminMembersScreen: Missing valid schoolId, showing error screen", {
+      hasValidSchoolId,
+      schoolId
+    });
+    
     return (
       <View style={[styles.container, styles.centered]}>
         <Text style={styles.errorText}>School ID is missing</Text>
@@ -175,7 +277,10 @@ const CreateAdminMembersScreen: React.FC<
           Please go back and try again.
         </Text>
         <TouchableOpacity 
-          onPress={() => navigation.goBack()} 
+          onPress={() => {
+            console.log("🔙 CreateAdminMembersScreen: User clicked go back from error screen");
+            navigation.goBack();
+          }} 
           style={styles.retryButton}
         >
           <Text style={styles.retryButtonText}>Go Back</Text>
@@ -185,28 +290,85 @@ const CreateAdminMembersScreen: React.FC<
   }
 
   const validateInputs = (): boolean => {
+    console.log("🔎 CreateAdminMembersScreen: validateInputs called", {
+      timestamp: new Date().toISOString(),
+      email: email,
+      emailTrimmed: email.trim(),
+      name: name,
+      nameTrimmed: name.trim(),
+      nameLength: name.trim().length
+    });
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const valid = emailRegex.test(email.trim()) && name.trim().length > 0;
+    const emailValid = emailRegex.test(email.trim());
+    const nameValid = name.trim().length > 0;
+    const valid = emailValid && nameValid;
+    
+    console.log("📊 CreateAdminMembersScreen: Validation results", {
+      emailValid,
+      nameValid,
+      overallValid: valid,
+      emailRegexTest: emailRegex.test(email.trim())
+    });
+    
     setIsValid(valid);
     return valid;
   };
 
   const saveAdminUsers = useCallback(
     async (adminUsers: AdminMember[]) => {
+      console.log("💾 CreateAdminMembersScreen: saveAdminUsers called", {
+        timestamp: new Date().toISOString(),
+        adminUsers,
+        adminUsersCount: adminUsers.length,
+        schoolId,
+        isUpdating
+      });
+
       setIsUpdating(true);
+      
       try {
         const adminUsersInput: SchoolUpdateInput["adminUsers"] = adminUsers
-          .filter(admin => admin.id !== PRIMARY_ADMIN_ID) // Don't save the placeholder
-          .map((admin) => ({
-            id: admin.id,
-            name: admin.name,
-            email: admin.email,
-            role: admin.role || "admin",
-          }));
+          .filter(admin => {
+            const shouldInclude = admin.id !== PRIMARY_ADMIN_ID;
+            console.log("🔍 CreateAdminMembersScreen: Filtering admin for save", {
+              admin,
+              isPrimary: admin.id === PRIMARY_ADMIN_ID,
+              shouldInclude
+            });
+            return shouldInclude;
+          })
+          .map((admin) => {
+            const mappedAdmin = {
+              id: admin.id,
+              name: admin.name,
+              email: admin.email,
+              role: admin.role || "admin",
+            };
+            console.log("🗂️ CreateAdminMembersScreen: Mapping admin for save", {
+              original: admin,
+              mapped: mappedAdmin
+            });
+            return mappedAdmin;
+          });
+
+        console.log("📤 CreateAdminMembersScreen: Prepared admin users for save", {
+          adminUsersInput,
+          inputCount: adminUsersInput.length,
+          schoolId
+        });
 
         nasaLog("DEBUG", "CreateAdminMembersScreen", "Saving admin users", {
           schoolId,
           adminCount: adminUsersInput.length,
+        });
+
+        console.log("🚀 CreateAdminMembersScreen: Calling updateSchoolProfile", {
+          timestamp: new Date().toISOString(),
+          updatePayload: {
+            id: schoolId,
+            adminUsers: adminUsersInput,
+          }
         });
 
         await updateSchoolProfile({
@@ -214,13 +376,31 @@ const CreateAdminMembersScreen: React.FC<
           adminUsers: adminUsersInput,
         });
 
+        console.log("✅ CreateAdminMembersScreen: updateSchoolProfile completed successfully", {
+          timestamp: new Date().toISOString(),
+          savedAdminCount: adminUsersInput.length
+        });
+
         nasaLog("SUCCESS", "CreateAdminMembersScreen", "Admin users updated successfully");
       } catch (err: any) {
+        console.error("❌ CreateAdminMembersScreen: Error in saveAdminUsers", {
+          timestamp: new Date().toISOString(),
+          error: err,
+          errorMessage: err.message,
+          errorStack: err.stack,
+          schoolId,
+          adminUsersCount: adminUsers.length
+        });
+
         nasaLog("ERROR", "CreateAdminMembersScreen", "Error updating admin users", {
           error: err.message,
         });
         Alert.alert("Error", "Failed to save admin users. Please try again.");
       } finally {
+        console.log("🏁 CreateAdminMembersScreen: saveAdminUsers finally block", {
+          timestamp: new Date().toISOString(),
+          settingIsUpdatingToFalse: true
+        });
         setIsUpdating(false);
       }
     },
@@ -228,19 +408,70 @@ const CreateAdminMembersScreen: React.FC<
   );
 
   const addAdmin = async () => {
-    if (!validateInputs()) return;
+    console.log("➕ CreateAdminMembersScreen: addAdmin called", {
+      timestamp: new Date().toISOString(),
+      email,
+      name,
+      currentAdminsCount: admins.length,
+      currentAdmins: admins,
+      isUpdating
+    });
+
+    // Validate inputs first
+    console.log("🔍 CreateAdminMembersScreen: Validating inputs before adding admin");
+    if (!validateInputs()) {
+      console.warn("⚠️ CreateAdminMembersScreen: Validation failed, aborting add admin", {
+        email,
+        name,
+        isValid
+      });
+      return;
+    }
 
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = name.trim();
 
-    // Prevent duplicate emails
-    const emailExists = admins.some(
-      (admin) => admin.email.toLowerCase() === trimmedEmail
-    );
+    console.log("✂️ CreateAdminMembersScreen: Processed input values", {
+      originalEmail: email,
+      trimmedEmail,
+      originalName: name,
+      trimmedName
+    });
+
+    // Check for duplicate emails
+    console.log("🔍 CreateAdminMembersScreen: Checking for duplicate emails");
+    const existingAdminEmails = admins.map(admin => ({
+      id: admin.id,
+      email: admin.email,
+      emailLower: admin.email.toLowerCase()
+    }));
+    
+    console.log("📧 CreateAdminMembersScreen: Existing admin emails", {
+      existingAdminEmails,
+      newEmailToCheck: trimmedEmail
+    });
+
+    const emailExists = admins.some((admin) => {
+      const exists = admin.email.toLowerCase() === trimmedEmail;
+      console.log("🔍 CreateAdminMembersScreen: Checking email against existing", {
+        existingEmail: admin.email,
+        existingEmailLower: admin.email.toLowerCase(),
+        newEmail: trimmedEmail,
+        matches: exists
+      });
+      return exists;
+    });
+
     if (emailExists) {
+      console.warn("⚠️ CreateAdminMembersScreen: Duplicate email detected", {
+        duplicateEmail: trimmedEmail,
+        existingAdmins: admins.map(a => ({ id: a.id, email: a.email }))
+      });
       Alert.alert("Error", "An admin with this email already exists");
       return;
     }
+
+    console.log("✅ CreateAdminMembersScreen: Email validation passed, creating new admin");
 
     const newAdmin: AdminMember = {
       id: `admin_${Date.now()}`,
@@ -249,38 +480,129 @@ const CreateAdminMembersScreen: React.FC<
       role: "admin",
     };
 
+    console.log("👤 CreateAdminMembersScreen: New admin created", {
+      newAdmin,
+      generatedId: newAdmin.id,
+      timestamp: Date.now()
+    });
+
     const updatedAdmins = [...admins, newAdmin];
+    
+    console.log("📋 CreateAdminMembersScreen: Updated admins list", {
+      previousAdminsCount: admins.length,
+      newAdminsCount: updatedAdmins.length,
+      updatedAdmins,
+      addedAdmin: newAdmin
+    });
+
     setAdmins(updatedAdmins);
     
-    // Don't save the placeholder admin
-    if (updatedAdmins.length > 1 || updatedAdmins[0]?.id !== PRIMARY_ADMIN_ID) {
+    // Check if we should save (don't save if only placeholder exists)
+    const shouldSave = updatedAdmins.length > 1 || updatedAdmins[0]?.id !== PRIMARY_ADMIN_ID;
+    
+    console.log("💾 CreateAdminMembersScreen: Determining if should save", {
+      updatedAdminsLength: updatedAdmins.length,
+      firstAdminId: updatedAdmins[0]?.id,
+      isPrimaryAdmin: updatedAdmins[0]?.id === PRIMARY_ADMIN_ID,
+      shouldSave
+    });
+
+    if (shouldSave) {
+      console.log("🚀 CreateAdminMembersScreen: Proceeding to save admin users");
       await saveAdminUsers(updatedAdmins);
+    } else {
+      console.log("⏭️ CreateAdminMembersScreen: Skipping save (only placeholder admin exists)");
     }
 
     // Reset form
+    console.log("🧹 CreateAdminMembersScreen: Resetting form fields", {
+      previousEmail: email,
+      previousName: name,
+      previousIsValid: isValid
+    });
+
     setEmail("");
     setName("");
     setIsValid(true);
+
+    console.log("✅ CreateAdminMembersScreen: addAdmin completed successfully", {
+      timestamp: new Date().toISOString(),
+      finalAdminsCount: updatedAdmins.length,
+      formReset: true
+    });
   };
 
   const removeAdmin = async (id: string) => {
+    console.log("🗑️ CreateAdminMembersScreen: removeAdmin called", {
+      timestamp: new Date().toISOString(),
+      adminIdToRemove: id,
+      isPrimaryAdmin: id === PRIMARY_ADMIN_ID,
+      currentAdmins: admins,
+      currentAdminsCount: admins.length
+    });
+
     if (id === PRIMARY_ADMIN_ID) {
+      console.warn("⚠️ CreateAdminMembersScreen: Attempted to remove primary admin", {
+        primaryAdminId: PRIMARY_ADMIN_ID,
+        attemptedId: id
+      });
       Alert.alert("Error", "Cannot remove the primary admin");
       return;
     }
     
+    console.log("❓ CreateAdminMembersScreen: Showing confirmation alert for admin removal");
+
     Alert.alert(
       "Remove Admin",
       "Are you sure you want to remove this admin?",
       [
-        { text: "Cancel", style: "cancel" },
+        { 
+          text: "Cancel", 
+          style: "cancel",
+          onPress: () => {
+            console.log("❌ CreateAdminMembersScreen: User cancelled admin removal", {
+              cancelledRemovalId: id
+            });
+          }
+        },
         {
           text: "Remove",
           style: "destructive",
           onPress: async () => {
-            const updatedAdmins = admins.filter((admin) => admin.id !== id);
+            console.log("🗑️ CreateAdminMembersScreen: User confirmed admin removal", {
+              timestamp: new Date().toISOString(),
+              removingAdminId: id,
+              adminToRemove: admins.find(a => a.id === id)
+            });
+
+            const updatedAdmins = admins.filter((admin) => {
+              const shouldKeep = admin.id !== id;
+              console.log("🔍 CreateAdminMembersScreen: Filtering admin for removal", {
+                admin,
+                adminId: admin.id,
+                targetId: id,
+                shouldKeep
+              });
+              return shouldKeep;
+            });
+
+            console.log("📋 CreateAdminMembersScreen: Updated admins after removal", {
+              previousCount: admins.length,
+              newCount: updatedAdmins.length,
+              removedAdminId: id,
+              updatedAdmins
+            });
+
             setAdmins(updatedAdmins);
+            
+            console.log("💾 CreateAdminMembersScreen: Saving updated admins after removal");
             await saveAdminUsers(updatedAdmins);
+            
+            console.log("✅ CreateAdminMembersScreen: Admin removal completed", {
+              timestamp: new Date().toISOString(),
+              removedId: id,
+              finalAdminsCount: updatedAdmins.length
+            });
           },
         },
       ]
@@ -288,37 +610,78 @@ const CreateAdminMembersScreen: React.FC<
   };
 
   const handleContinue = () => {
-    if (admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length === 0) {
+    console.log("▶️ CreateAdminMembersScreen: handleContinue called", {
+      timestamp: new Date().toISOString(),
+      admins,
+      adminsCount: admins.length,
+      nonPrimaryAdmins: admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID),
+      nonPrimaryAdminsCount: admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length
+    });
+
+    const nonPrimaryAdminsCount = admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length;
+    
+    if (nonPrimaryAdminsCount === 0) {
+      console.warn("⚠️ CreateAdminMembersScreen: No non-primary admins found, showing error", {
+        totalAdmins: admins.length,
+        primaryAdminExists: admins.some(a => a.id === PRIMARY_ADMIN_ID),
+        nonPrimaryAdminsCount
+      });
       Alert.alert("Error", "Please add at least one admin user");
       return;
     }
+
+    console.log("🚀 CreateAdminMembersScreen: Navigating to InviteStaff", {
+      nonPrimaryAdminsCount,
+      proceedingToNextScreen: true
+    });
+
     navigation.navigate("InviteStaff");
   };
 
-  const renderAdminItem = ({ item }: { item: AdminMember }) => (
-    <View style={styles.adminItem}>
-      <View style={styles.adminInfo}>
-        <Text style={styles.adminName}>{item.name}</Text>
-        <Text style={styles.adminEmail}>{item.email}</Text>
-        {item.role && (
-          <Text style={styles.adminRole}>
-            {item.role.replace('_', ' ').toLowerCase()}
-          </Text>
+  const renderAdminItem = ({ item }: { item: AdminMember }) => {
+    console.log("🎨 CreateAdminMembersScreen: renderAdminItem called", {
+      item,
+      isPrimary: item.id === PRIMARY_ADMIN_ID,
+      isUpdating
+    });
+
+    return (
+      <View style={styles.adminItem}>
+        <View style={styles.adminInfo}>
+          <Text style={styles.adminName}>{item.name}</Text>
+          <Text style={styles.adminEmail}>{item.email}</Text>
+          {item.role && (
+            <Text style={styles.adminRole}>
+              {item.role.replace('_', ' ').toLowerCase()}
+            </Text>
+          )}
+        </View>
+        {item.id !== PRIMARY_ADMIN_ID && !isUpdating && (
+          <TouchableOpacity
+            onPress={() => {
+              console.log("🗑️ CreateAdminMembersScreen: Remove button pressed", {
+                adminToRemove: item,
+                adminId: item.id
+              });
+              removeAdmin(item.id);
+            }}
+            style={styles.removeButton}
+          >
+            <Icon name="close" size={24} color="#FF3B30" />
+          </TouchableOpacity>
         )}
       </View>
-      {item.id !== PRIMARY_ADMIN_ID && !isUpdating && (
-        <TouchableOpacity
-          onPress={() => removeAdmin(item.id)}
-          style={styles.removeButton}
-        >
-          <Icon name="close" size={24} color="#FF3B30" />
-        </TouchableOpacity>
-      )}
-    </View>
-  );
+    );
+  };
 
   // If there's a GraphQL error, show error screen
   if (error && !data?.getSchoolById) {
+    console.error("❌ CreateAdminMembersScreen: GraphQL error with no data, showing error screen", {
+      error,
+      queryError,
+      hasData: !!data?.getSchoolById
+    });
+
     return (
       <View style={[styles.container, styles.centered]}>
         <Text style={styles.errorText}>Error Loading Data</Text>
@@ -326,13 +689,19 @@ const CreateAdminMembersScreen: React.FC<
           {queryError || "Unable to load school information"}
         </Text>
         <TouchableOpacity 
-          onPress={() => refetch()} 
+          onPress={() => {
+            console.log("🔄 CreateAdminMembersScreen: User clicked retry from error screen");
+            refetch();
+          }} 
           style={styles.retryButton}
         >
           <Text style={styles.retryButtonText}>Retry</Text>
         </TouchableOpacity>
         <TouchableOpacity 
-          onPress={() => navigation.goBack()} 
+          onPress={() => {
+            console.log("🔙 CreateAdminMembersScreen: User clicked go back from GraphQL error screen");
+            navigation.goBack();
+          }} 
           style={[styles.retryButton, { marginTop: 12, backgroundColor: '#6c757d' }]}
         >
           <Text style={styles.retryButtonText}>Go Back</Text>
@@ -343,6 +712,11 @@ const CreateAdminMembersScreen: React.FC<
 
   // Show loading state
   if (loading && !data?.getSchoolById) {
+    console.log("⏳ CreateAdminMembersScreen: Showing loading state", {
+      loading,
+      hasData: !!data?.getSchoolById
+    });
+
     return (
       <View style={[styles.container, styles.centered]}>
         <ActivityIndicator size="large" color="#007AFF" />
@@ -350,6 +724,16 @@ const CreateAdminMembersScreen: React.FC<
       </View>
     );
   }
+
+  console.log("🎨 CreateAdminMembersScreen: Rendering main component", {
+    timestamp: new Date().toISOString(),
+    adminsCount: admins.length,
+    nonPrimaryAdminsCount: admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length,
+    isValid,
+    isUpdating,
+    email,
+    name
+  });
 
   return (
     <View style={styles.container}>
@@ -384,7 +768,14 @@ const CreateAdminMembersScreen: React.FC<
               style={[styles.input, !isValid && styles.inputError]}
               placeholder="Full name"
               value={name}
-              onChangeText={setName}
+              onChangeText={(text) => {
+                console.log("📝 CreateAdminMembersScreen: Name input changed", {
+                  previousName: name,
+                  newName: text,
+                  textLength: text.length
+                });
+                setName(text);
+              }}
               editable={!isUpdating}
             />
           </View>
@@ -395,7 +786,14 @@ const CreateAdminMembersScreen: React.FC<
               style={[styles.input, !isValid && styles.inputError]}
               placeholder="Email address"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(text) => {
+                console.log("📧 CreateAdminMembersScreen: Email input changed", {
+                  previousEmail: email,
+                  newEmail: text,
+                  textLength: text.length
+                });
+                setEmail(text);
+              }}
               keyboardType="email-address"
               autoCapitalize="none"
               editable={!isUpdating}
@@ -411,7 +809,17 @@ const CreateAdminMembersScreen: React.FC<
 
         <TouchableOpacity
           style={[styles.addButton, isUpdating && styles.disabledButton]}
-          onPress={addAdmin}
+          onPress={() => {
+            console.log("🔘 CreateAdminMembersScreen: Add button pressed", {
+              timestamp: new Date().toISOString(),
+              currentEmail: email,
+              currentName: name,
+              isUpdating,
+              adminsCount: admins.length,
+              maxReached: admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length >= 5
+            });
+            addAdmin();
+          }}
           disabled={isUpdating || admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length >= 5}
         >
           <Icon
@@ -435,7 +843,13 @@ const CreateAdminMembersScreen: React.FC<
       <FlatList
         data={admins}
         renderItem={renderAdminItem}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => {
+          console.log("🔑 CreateAdminMembersScreen: FlatList keyExtractor", {
+            item,
+            key: item.id
+          });
+          return item.id;
+        }}
         style={styles.adminList}
         contentContainerStyle={styles.adminListContent}
         showsVerticalScrollIndicator={false}
@@ -444,7 +858,16 @@ const CreateAdminMembersScreen: React.FC<
       {/* Continue Button */}
       <TouchableOpacity
         style={[styles.primaryButton, isUpdating && styles.disabledButton]}
-        onPress={handleContinue}
+        onPress={() => {
+          console.log("▶️ CreateAdminMembersScreen: Continue button pressed", {
+            timestamp: new Date().toISOString(),
+            totalAdmins: admins.length,
+            nonPrimaryAdmins: admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length,
+            isUpdating,
+            canContinue: admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length > 0
+          });
+          handleContinue();
+        }}
         disabled={isUpdating || admins.filter(admin => admin.id !== PRIMARY_ADMIN_ID).length === 0}
       >
         <Text style={[styles.buttonText, isUpdating && styles.disabledText]}>
