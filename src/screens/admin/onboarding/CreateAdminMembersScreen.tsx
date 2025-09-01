@@ -634,8 +634,9 @@ const CreateAdminMembersScreen: React.FC<
       nonPrimaryAdminsCount,
       proceedingToNextScreen: true
     });
+    
+    navigation.navigate("InviteStaff", { schoolId });
 
-    navigation.navigate("InviteStaff");
   };
 
   const renderAdminItem = ({ item }: { item: AdminMember }) => {
@@ -983,5 +984,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
 });
+
 
 export default CreateAdminMembersScreen;

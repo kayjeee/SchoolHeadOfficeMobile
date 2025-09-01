@@ -26,3 +26,18 @@ export const GET_USER_SCHOOLS = gql`
     }
   }
 `;
+export const GET_SCHOOL_INVITES = gql`
+  query GetSchoolInvites($schoolId: ID!) {
+    school(id: $schoolId) {
+      _id
+      schoolName
+      invites {
+        id
+        email
+        role
+        status
+        invitedAt
+      }
+    }
+  }
+`;

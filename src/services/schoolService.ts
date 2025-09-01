@@ -269,177 +269,60 @@ export const useUpdateSchoolProfile = () => {
    * @returns Promise resolving to updated School object
    */
   const updateSchoolProfile = async (updateData: SchoolUpdateInput): Promise<School> => {
-    console.log("🚀 SchoolService: updateSchoolProfile called", {
-      timestamp: new Date().toISOString(),
-      updateData,
-      updateDataKeys: Object.keys(updateData),
-      hasAdminUsers: !!updateData.adminUsers,
-      adminUsersCount: updateData.adminUsers?.length || 0
-    });
+  console.log("🚀 SchoolService: updateSchoolProfile called", {
+    updateData,
+    updateDataKeys: Object.keys(updateData),
+  });
 
-    nasaLog("INFO", "schoolService", `Attempting to update school profile`, { 
-      schoolId: updateData.id,
-      fields: Object.keys(updateData).filter(key => key !== 'id' && updateData[key as keyof SchoolUpdateInput] !== undefined)
-    });
-
-    try {
-      // Validate input data
-      console.log("🔍 SchoolService: Starting validation");
-      const validation = validateUpdateData(updateData);
-      
-      if (!validation.isValid) {
-        const validationError = new Error(`Validation failed: ${validation.errors.join(', ')}`);
-        console.error("❌ SchoolService: Validation failed", {
-          validationErrors: validation.errors,
-          updateData
-        });
-        nasaLog("WARN", "schoolService", "School update validation failed", {
-          schoolId: updateData.id,
-          validationErrors: validation.errors,
-        });
-        throw validationError;
-      }
-
-      console.log("✅ SchoolService: Validation passed, preparing mutation variables");
-
-      // Prepare mutation variables - FIXED: Include adminUsers
-      const mutationVariables = {
-        id: updateData.id,
-        schoolName: updateData.name,  // Map name → schoolName
-        email: updateData.email,
-        phone: updateData.phone,
-        address: updateData.address,
-        logoUri: updateData.logoUri,
-        theme: updateData.theme,
-        adminUsers: updateData.adminUsers, // FIX: Include adminUsers in mutation
-      };
-
-      console.log("📤 SchoolService: Prepared mutation variables", {
-        mutationVariables,
-        hasAdminUsers: !!mutationVariables.adminUsers,
-        adminUsersCount: mutationVariables.adminUsers?.length || 0,
-        adminUsersData: mutationVariables.adminUsers
-      });
-
-      nasaLog("DEBUG", "schoolService", "Attempting to update school with data:", mutationVariables);
-
-      console.log("🚀 SchoolService: Executing GraphQL mutation");
-      const response = await mutate({
-        variables: mutationVariables,
-      });
-
-      console.log("📨 SchoolService: Mutation response received", {
-        timestamp: new Date().toISOString(),
-        response,
-        hasData: !!response.data,
-        hasUpdateSchool: !!response.data?.updateSchool,
-        updatedSchoolData: response.data?.updateSchool
-      });
-
-      nasaLog("DEBUG", "schoolService", "Update response:", response);
-
-      if (!response.data || !response.data.updateSchool) {
-        const noDataError = new Error("No data returned from update operation");
-        console.error("❌ SchoolService: No data in mutation response", {
-          response,
-          responseData: response.data
-        });
-        nasaLog("ERROR", "schoolService", "Update mutation returned no data", {
-          schoolId: updateData.id,
-          response: response,
-        });
-        throw noDataError;
-      }
-
-      console.log("✅ SchoolService: Update successful", {
-        timestamp: new Date().toISOString(),
-        schoolId: updateData.id,
-        updatedSchool: response.data.updateSchool,
-        updatedAdminUsers: response.data.updateSchool.adminUsers
-      });
-
-      nasaLog("DEBUG", "schoolService", `Successfully updated school profile`, {
-        schoolId: updateData.id,
-        updatedSchoolName: response.data.updateSchool.schoolName,
-        updatedAdminUsersCount: response.data.updateSchool.adminUsers?.length || 0,
-      });
-
-      return response.data.updateSchool as School;
-
-    } catch (err: any) {
-      console.error("❌ SchoolService: updateSchoolProfile error caught", {
-        timestamp: new Date().toISOString(),
-        error: err,
-        errorMessage: err.message,
-        errorType: err.constructor.name,
-        updateData,
-        schoolId: updateData.id
-      });
-
-      // Enhanced error handling with different error types
-      if (err instanceof ApolloError) {
-        console.error("❌ SchoolService: Apollo Error detected", {
-          apolloError: err,
-          graphQLErrors: err.graphQLErrors,
-          networkError: err.networkError
-        });
-        const errorMessage = handleGraphQLError(err, "useUpdateSchoolProfile", {
-          schoolId: updateData.id,
-          updateData,
-        });
-        throw new Error(errorMessage);
-      }
-
-      // Handle validation errors
-      if (err.message?.includes('Validation failed')) {
-        console.error("❌ SchoolService: Validation error", {
-          validationError: err.message
-        });
-        throw err;
-      }
-
-      // Handle network timeouts
-      if (err.message?.includes('timeout') || err.code === 'NETWORK_ERROR') {
-        console.error("❌ SchoolService: Network timeout", {
-          errorMessage: err.message,
-          errorCode: err.code
-        });
-        nasaLog("ERROR", "schoolService", "Network timeout during school update", {
-          schoolId: updateData.id,
-          error: err.message,
-        });
-        throw new Error("Request timed out. Please check your connection and try again.");
-      }
-
-      // Handle server errors (5xx)
-      if (err.message?.includes('500') || err.message?.includes('Internal Server Error')) {
-        console.error("❌ SchoolService: Server error", {
-          errorMessage: err.message
-        });
-        nasaLog("ERROR", "schoolService", "Server error during school update", {
-          schoolId: updateData.id,
-          error: err.message,
-        });
-        throw new Error("Server error occurred. Please try again later.");
-      }
-
-      // Generic error handling
-      console.error("❌ SchoolService: Unexpected error", {
-        error: err,
-        errorMessage: err.message,
-        errorStack: err.stack,
-        updateData
-      });
-      nasaLog("ERROR", "schoolService", `Unexpected error during school update: ${err.message}`, {
-        schoolId: updateData.id,
-        operation: "useUpdateSchoolProfile",
-        errorType: err.constructor.name,
-        fullError: JSON.stringify(err, Object.getOwnPropertyNames(err)),
-      });
-
-      throw new Error(err.message || "An unexpected error occurred while updating the school profile");
+  try {
+    // Validate input data
+    const validation = validateUpdateData(updateData);
+    
+    if (!validation.isValid) {
+      throw new Error(`Validation failed: ${validation.errors.join(', ')}`);
     }
-  };
+
+    // Prepare mutation variables - pass each field as separate parameter
+    const mutationVariables = {
+      id: updateData.id,
+      // Only include fields that are actually provided
+      ...(updateData.name && { schoolName: updateData.name }),
+      ...(updateData.email && { email: updateData.email }),
+      ...(updateData.phone && { phone: updateData.phone }),
+      ...(updateData.address && { address: updateData.address }),
+      ...(updateData.logoUri && { logoUri: updateData.logoUri }),
+      ...(updateData.theme && { theme: updateData.theme }),
+      ...(updateData.adminUsers && { adminUsers: updateData.adminUsers }),
+      // CRITICAL: Include invites as a separate parameter
+      ...(updateData.invites && { invites: updateData.invites }),
+    };
+
+    console.log("📤 SchoolService: Prepared mutation variables", mutationVariables);
+
+    const response = await mutate({
+      variables: mutationVariables,
+    });
+
+    console.log("📨 SchoolService: Mutation response received", {
+      response,
+      hasData: !!response.data,
+      hasUpdateSchool: !!response.data?.updateSchool,
+    });
+
+    if (!response.data || !response.data.updateSchool) {
+      throw new Error("No data returned from update operation");
+    }
+
+    return response.data.updateSchool as School;
+
+  } catch (err: any) {
+    console.error("❌ SchoolService: updateSchoolProfile error caught", {
+      error: err,
+      errorMessage: err.message,
+    });
+    throw new Error(err.message || "An unexpected error occurred");
+  }
+};
 
   console.log("🏭 SchoolService: useUpdateSchoolProfile hook setup complete", {
     hasData: !!data,
