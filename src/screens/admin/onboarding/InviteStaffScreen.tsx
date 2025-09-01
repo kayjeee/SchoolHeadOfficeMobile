@@ -1,5 +1,4 @@
-// screens/admin/onboarding/InviteStaffScreen.tsx
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -12,38 +11,30 @@ import {
   ScrollView,
 } from "react-native";
 import { StackNavigationProp } from "@react-navigation/stack";
+import { useQuery, useMutation, gql } from "@apollo/client";
 import Icon from "react-native-vector-icons/MaterialIcons";
-import { useQuery, gql } from "@apollo/client";
-
-// Navigation
 import { AdminOnboardingStackParamList } from "../../../navigation/AdminOnboardingNavigator";
 
-// Services
-import {
-  useUpdateSchoolProfile,
-  SchoolUpdateInput,
-} from "../../../services/schoolService";
-import { nasaLog } from "../../../../auth/nasaLogger";
-
-// Types
-interface Invite {
-  id: string;
-  email: string;
-  role: string;
-  status: string;
-  invitedAt?: string;
-}
-
-interface SchoolWithInvites {
-  _id: string;
-  schoolName: string;
-  invites: Invite[];
-}
-
-// Query: fetch school with invites
+// ==================== GraphQL ==================== //
 const GET_SCHOOL_WITH_INVITES = gql`
-  query GetSchoolById($id: ID!) {
+  query GetSchoolWithInvites($id: ID!) {
     getSchoolById(id: $id) {
+      _id
+      schoolName
+      invites {
+        id         
+        email
+        role
+        status
+        invitedAt
+      }
+    }
+  }
+`;
+
+const ADD_INVITE_TO_SCHOOL = gql`
+  mutation AddInviteToSchool($schoolId: ID!, $inviteData: InviteInput!) {
+    addInviteToSchool(schoolId: $schoolId, inviteData: $inviteData) {
       _id
       schoolName
       invites {
@@ -57,187 +48,229 @@ const GET_SCHOOL_WITH_INVITES = gql`
   }
 `;
 
+const REMOVE_INVITE_FROM_SCHOOL = gql`
+  mutation RemoveInviteFromSchool($schoolId: ID!, $inviteId: ID!) {
+    removeInviteFromSchool(schoolId: $schoolId, inviteId: $inviteId) {
+      _id
+      schoolName
+      invites {
+        id
+        email
+        role
+        status
+        invitedAt
+      }
+    }
+  }
+`;
+
+// ==================== Types ==================== //
 type InviteStaffScreenProps = {
   navigation: StackNavigationProp<AdminOnboardingStackParamList, "InviteStaff">;
-  route: { params: { schoolId: string } };
+  route: { params?: { schoolId: string } };
 };
 
+type Invite = {
+  id: string;
+  email: string;
+  role: string;
+  status: string;
+  invitedAt?: string;
+};
+
+// ==================== Component ==================== //
 const InviteStaffScreen: React.FC<InviteStaffScreenProps> = ({
   navigation,
   route,
 }) => {
-  const { schoolId } = route.params;
+  const schoolId = route?.params?.schoolId;
+
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("teacher");
   const [invites, setInvites] = useState<Invite[]>([]);
-  const [isUpdating, setIsUpdating] = useState(false);
+  const [debugInfo, setDebugInfo] = useState<string>("");
 
-  // GraphQL query to fetch school with invites
-  const { data, loading, error, refetch } = useQuery<{ getSchoolById: SchoolWithInvites }>(
-    GET_SCHOOL_WITH_INVITES,
-    {
-      variables: { id: schoolId },
-      fetchPolicy: "network-only",
-      onError: (err) => {
-        nasaLog("ERROR", "InviteStaffScreen", "Failed to fetch school invites", {
-          error: err.message,
-          schoolId,
-        });
-      },
-      onCompleted: (data) => {
-        nasaLog("DEBUG", "InviteStaffScreen", "School invites loaded", {
-          schoolId,
-          inviteCount: data.getSchoolById.invites.length,
-        });
-      },
-    }
-  );
+  const {
+    data,
+    loading,
+    error,
+    refetch,
+  } = useQuery(GET_SCHOOL_WITH_INVITES, {
+    variables: { id: schoolId },
+    skip: !schoolId,
+    fetchPolicy: "cache-and-network",
+    onCompleted: (data) => {
+      console.log("GraphQL query completed:", data);
+      setDebugInfo(`Data received: ${JSON.stringify(data)}`);
+    },
+    onError: (error) => {
+      console.error("GraphQL query error:", error);
+      setDebugInfo(`Error: ${error.message}`);
+    },
+  });
 
-  const { updateSchoolProfile } = useUpdateSchoolProfile();
+  const [addInvite, { loading: addingInvite }] = useMutation(ADD_INVITE_TO_SCHOOL, {
+    onCompleted: (data) => {
+      console.log("Add invite completed:", data);
+      if (data?.addInviteToSchool?.invites) {
+        setInvites(data.addInviteToSchool.invites);
+        setDebugInfo(`Invite added successfully. Total invites: ${data.addInviteToSchool.invites.length}`);
+      }
+      setEmail("");
+    },
+    onError: (error) => {
+      console.error("Add invite error:", error);
+      setDebugInfo(`Add invite error: ${error.message}`);
+      Alert.alert("Error", "Failed to add invite. Please try again.");
+    },
+  });
 
-  // Initialize invites from backend
+  const [removeInvite, { loading: removingInvite }] = useMutation(REMOVE_INVITE_FROM_SCHOOL, {
+    onCompleted: (data) => {
+      console.log("Remove invite completed:", data);
+      if (data?.removeInviteFromSchool?.invites) {
+        setInvites(data.removeInviteFromSchool.invites);
+        setDebugInfo(`Invite removed. Total invites: ${data.removeInviteFromSchool.invites.length}`);
+      }
+    },
+    onError: (error) => {
+      console.error("Remove invite error:", error);
+      setDebugInfo(`Remove invite error: ${error.message}`);
+      Alert.alert("Error", "Failed to remove invite. Please try again.");
+    },
+  });
+
   useEffect(() => {
+    console.log("Data changed:", data);
     if (data?.getSchoolById?.invites) {
+      console.log("Setting invites:", data.getSchoolById.invites);
       setInvites(data.getSchoolById.invites);
+      setDebugInfo(`Loaded ${data.getSchoolById.invites.length} invites`);
+    } else if (data && !data.getSchoolById?.invites) {
+      console.log("No invites in data");
+      setInvites([]);
+      setDebugInfo("No invites found in response");
     }
   }, [data]);
 
-  // Add invite locally
-  const addInvite = () => {
+  // Debug useEffect
+  useEffect(() => {
+    console.log("Invites state updated:", invites);
+  }, [invites]);
+
+  // ==================== Handlers ==================== //
+  const handleAddInvite = async () => {
     if (!email.trim()) {
-      Alert.alert("Validation", "Please enter a valid email address");
-      return;
+      return Alert.alert("Error", "Email is required");
     }
 
-    // Validate email format
+    // Basic email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
-      Alert.alert("Validation", "Please enter a valid email address");
-      return;
+      return Alert.alert("Error", "Please enter a valid email address");
     }
 
-    // Check for duplicates
-    const normalizedEmail = email.trim().toLowerCase();
-    if (invites.find((i) => i.email.toLowerCase() === normalizedEmail)) {
-      Alert.alert("Duplicate", "This email has already been invited");
-      return;
+    // Check for duplicate emails
+    const isDuplicate = invites.some(
+      (invite) => invite.email.toLowerCase() === email.trim().toLowerCase()
+    );
+    
+    if (isDuplicate) {
+      return Alert.alert("Error", "This email has already been invited");
     }
 
-    const newInvite: Invite = {
-      id: `invite_${Date.now()}`,
-      email: email.trim(),
-      role,
-      status: "pending",
-      invitedAt: new Date().toISOString(),
-    };
-
-    setInvites([...invites, newInvite]);
-    setEmail("");
+    try {
+      await addInvite({
+        variables: { 
+          schoolId, 
+          inviteData: { 
+            email: email.trim(), 
+            role 
+          } 
+        },
+      });
+    } catch (err) {
+      console.error("Error in handleAddInvite:", err);
+      // Error is handled in onError callback
+    }
   };
 
-  // Remove invite
-  const removeInvite = (id: string) => {
-    setInvites(invites.filter((i) => i.id !== id));
-  };
-
-  // Update invite status
-  const updateInviteStatus = (id: string, newStatus: string) => {
-    setInvites(
-      invites.map((invite) =>
-        invite.id === id ? { ...invite, status: newStatus } : invite
-      )
+  const handleRemoveInvite = async (inviteId: string) => {
+    Alert.alert(
+      "Remove Invite",
+      "Are you sure you want to remove this invite?",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await removeInvite({ 
+                variables: { 
+                  schoolId, 
+                  inviteId 
+                } 
+              });
+            } catch (err) {
+              console.error("Error in handleRemoveInvite:", err);
+              // Error is handled in onError callback
+            }
+          },
+        },
+      ]
     );
   };
 
-  // Persist invites to backend
-const saveInvites = useCallback(async () => {
-  setIsUpdating(true);
-  try {
-    // Create the payload with proper invite structure
-    const payload: SchoolUpdateInput = {
-      id: schoolId,
-      invites: invites.map(invite => ({
-        id: invite.id || `temp_${Date.now()}`, // Ensure ID exists
-        email: invite.email,
-        role: invite.role,
-        status: invite.status || "pending",
-        // invitedAt is optional but can be included
-        ...(invite.invitedAt && { invitedAt: invite.invitedAt })
-      }))
-    };
-
-    console.log("Saving invites payload:", JSON.stringify(payload, null, 2));
-    
-    const result = await updateSchoolProfile(payload);
-    console.log("Update result:", result);
-    
-    return true;
-  } catch (err: any) {
-    console.error("Save invites error:", err);
-    Alert.alert("Error", "Could not save invites. Please try again.");
-    return false;
-  } finally {
-    setIsUpdating(false);
-  }
-}, [invites, schoolId, updateSchoolProfile]);
-
-  // Handle continue button press
-  const handleContinue = useCallback(async () => {
-    if (invites.length === 0) {
-      // Allow skipping if no invites
-      navigation.navigate("DashboardTour");
-      return;
-    }
-
-    const success = await saveInvites();
-    if (success) {
-      navigation.navigate("DashboardTour");
-    }
-  }, [invites, saveInvites, navigation]);
-
-  // Handle skip button press
-  const handleSkip = useCallback(async () => {
-    if (invites.length > 0) {
-      // Save any existing invites before skipping
-      await saveInvites();
-    }
-    navigation.navigate("DashboardTour");
-  }, [invites, saveInvites, navigation]);
-
-  // Render invite item
   const renderInviteItem = ({ item }: { item: Invite }) => (
     <View style={styles.inviteItem}>
       <View style={styles.inviteInfo}>
         <Text style={styles.inviteEmail}>{item.email}</Text>
-        <View style={styles.inviteMeta}>
-          <Text style={styles.inviteRole}>{item.role}</Text>
-          <View
-            style={[
-              styles.statusBadge,
-              item.status === "accepted"
-                ? styles.statusAccepted
-                : item.status === "rejected"
-                ? styles.statusRejected
-                : styles.statusPending,
-            ]}
-          >
-            <Text style={styles.statusText}>
-              {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
-            </Text>
-          </View>
-        </View>
+        <Text style={styles.inviteRole}>Role: {item.role}</Text>
+        {item.status && <Text style={styles.inviteStatus}>Status: {item.status}</Text>}
+        {item.invitedAt && (
+          <Text style={styles.inviteDate}>
+            Invited: {new Date(item.invitedAt).toLocaleDateString()}
+          </Text>
+        )}
       </View>
-      <TouchableOpacity
-        onPress={() => removeInvite(item.id)}
-        style={styles.removeButton}
+      <TouchableOpacity 
+        onPress={() => handleRemoveInvite(item.id)}  
+        disabled={removingInvite}
+        style={[styles.removeButton, removingInvite && styles.disabledButton]}
       >
         <Icon name="close" size={20} color="#FF3B30" />
       </TouchableOpacity>
     </View>
   );
 
-  // Loading state
-  if (loading) {
+  const handleSkip = () => {
+   navigation.navigate('DashboardTour');
+  };
+
+  // ==================== Render ==================== //
+  if (!schoolId) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <Icon name="error-outline" size={48} color="#FF3B30" />
+        <Text style={styles.errorText}>Missing school information</Text>
+        <Text style={styles.errorSubText}>
+          Please go back and try again
+        </Text>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.retryButton}
+        >
+          <Text style={styles.retryButtonText}>Go Back</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (loading && !data) {
     return (
       <View style={[styles.container, styles.centered]}>
         <ActivityIndicator size="large" color="#007AFF" />
@@ -246,15 +279,15 @@ const saveInvites = useCallback(async () => {
     );
   }
 
-  // Error state
-  if (error) {
+  if (error && !data) {
     return (
       <View style={[styles.container, styles.centered]}>
         <Icon name="error-outline" size={48} color="#FF3B30" />
-        <Text style={styles.errorText}>Failed to load invites</Text>
+        <Text style={styles.errorText}>Error loading invites</Text>
         <Text style={styles.errorSubText}>
-          {error.message || "Please check your connection and try again"}
+          {error.message || "Please try again"}
         </Text>
+        <Text style={styles.debugText}>{debugInfo}</Text>
         <TouchableOpacity
           onPress={() => refetch()}
           style={styles.retryButton}
@@ -267,30 +300,32 @@ const saveInvites = useCallback(async () => {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      {/* Debug info - remove in production */}
+      <Text style={styles.debugInfo} numberOfLines={2}>
+        Debug: {loading ? "Loading..." : error ? error.message : `Invites: ${invites.length}`}
+      </Text>
+      
+      <ScrollView showsVerticalScrollIndicator={false} style={styles.scrollView}>
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Invite Staff Members</Text>
           <TouchableOpacity onPress={handleSkip}>
-            <Text style={styles.skipText}>
-              {invites.length > 0 ? "Save & Skip" : "Skip"}
-            </Text>
+            <Text style={styles.skipText}>Skip</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Benefits Card */}
-        <View style={styles.benefitsCard}>
-          <Icon name="group" size={32} color="#007AFF" style={styles.benefitIcon} />
-          <Text style={styles.benefitTitle}>Why invite staff?</Text>
-          <Text style={styles.benefitText}>
+        {/* Why Invite Card */}
+        <View style={styles.infoCard}>
+          <Text style={styles.infoTitle}>Why invite staff?</Text>
+          <Text style={styles.infoText}>
             Adding teachers and principals enhances parent-teacher communication,
             streamlines announcements, and improves overall engagement.
           </Text>
         </View>
 
-        {/* Form */}
-        <View style={styles.formContainer}>
-          <Text style={styles.label}>Email Address</Text>
+        {/* Email Input */}
+        <View style={styles.inputContainer}>
+          <Text style={styles.inputLabel}>Email Address</Text>
           <TextInput
             style={styles.input}
             placeholder="Enter staff email"
@@ -298,96 +333,112 @@ const saveInvites = useCallback(async () => {
             onChangeText={setEmail}
             keyboardType="email-address"
             autoCapitalize="none"
-            editable={!isUpdating}
+            autoCorrect={false}
+            editable={!addingInvite}
           />
+        </View>
 
-          <Text style={styles.label}>Role</Text>
+        {/* Role Selector */}
+        <View style={styles.inputContainer}>
+          <Text style={styles.inputLabel}>Role</Text>
           <View style={styles.roleContainer}>
             {["teacher", "principal", "other"].map((r) => (
               <TouchableOpacity
                 key={r}
-                style={[styles.roleButton, role === r && styles.roleButtonActive]}
                 onPress={() => setRole(r)}
-                disabled={isUpdating}
+                style={[
+                  styles.roleButton,
+                  role === r ? styles.roleButtonActive : styles.roleButtonInactive
+                ]}
               >
-                <Text
-                  style={[styles.roleText, role === r && styles.roleTextActive]}
-                >
-                  {r === "other" 
-                    ? "Other Staff" 
-                    : r.charAt(0).toUpperCase() + r.slice(1)
-                  }
+                <Text style={[
+                  styles.roleButtonText,
+                  role === r ? styles.roleButtonTextActive : styles.roleButtonTextInactive
+                ]}>
+                  {r}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
-
-          <TouchableOpacity
-            style={[styles.addButton, isUpdating && styles.disabledButton]}
-            onPress={addInvite}
-            disabled={isUpdating}
-          >
-            <Icon
-              name="add"
-              size={24}
-              color={isUpdating ? "#8E8E93" : "#007AFF"}
-            />
-            <Text
-              style={[styles.addButtonText, isUpdating && styles.disabledText]}
-            >
-              Add Staff Member
-            </Text>
-          </TouchableOpacity>
         </View>
 
+        {/* Add Button */}
+        <TouchableOpacity 
+          onPress={handleAddInvite}
+          style={[styles.addButton, addingInvite && styles.disabledButton]}
+          disabled={addingInvite || !email.trim()}
+        >
+          {addingInvite ? (
+            <ActivityIndicator size="small" color="#007AFF" />
+          ) : (
+            <>
+              <Icon name="add-circle" size={20} color="#007AFF" />
+              <Text style={styles.addButtonText}>Add Staff Member</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
         {/* Invites List */}
-        {invites.length > 0 && (
-          <View style={styles.invitesSection}>
-            <Text style={styles.invitesTitle}>
-              Pending Invites ({invites.filter(i => i.status === "pending").length})
+        {invites.length > 0 ? (
+          <View style={styles.listContainer}>
+            <Text style={styles.listTitle}>
+              Invites to Send ({invites.length})
             </Text>
+            
             <FlatList
               data={invites}
               renderItem={renderInviteItem}
               keyExtractor={(item) => item.id}
               scrollEnabled={false}
+              style={styles.inviteList}
             />
+          </View>
+        ) : (
+          <View style={styles.emptyState}>
+            <Icon name="mail-outline" size={48} color="#C7C7CC" />
+            <Text style={styles.emptyText}>No invites sent yet</Text>
+            <Text style={styles.emptySubText}>
+              Add staff email addresses to send invitations
+            </Text>
           </View>
         )}
       </ScrollView>
 
-      {/* Continue Button */}
-      <TouchableOpacity
-        style={[
-          styles.primaryButton,
-          (isUpdating) && styles.disabledButton,
-        ]}
-        onPress={handleContinue}
-        disabled={isUpdating}
-      >
-        {isUpdating ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>
+      {/* Action Buttons */}
+      <View style={styles.footer}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Text style={styles.backButtonText}>Back</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity
+          style={styles.continueButton}
+          onPress={() => navigation.navigate("DashboardTour")}
+        >
+          <Text style={styles.continueButtonText}>
             {invites.length > 0 ? "Send Invites & Continue" : "Continue"}
           </Text>
-        )}
-      </TouchableOpacity>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
 
+// ==================== Styles ==================== //
 const styles = StyleSheet.create({
-  container: {
+  container: { 
+    flex: 1, 
+    padding: 16, 
+    backgroundColor: "#fff" 
+  },
+  scrollView: {
     flex: 1,
-    backgroundColor: "#fff",
   },
-  scrollContent: {
-    padding: 24,
-  },
-  centered: {
-    justifyContent: "center",
-    alignItems: "center",
+  centered: { 
+    justifyContent: "center", 
+    alignItems: "center" 
   },
   header: {
     flexDirection: "row",
@@ -396,200 +447,235 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   title: {
-    fontSize: 28,
+    fontSize: 20,
     fontWeight: "700",
-    color: "#1C1C1E",
-    flex: 1,
+    color: "#111827",
   },
   skipText: {
     color: "#007AFF",
-    fontSize: 16,
     fontWeight: "500",
+    fontSize: 16,
   },
-  benefitsCard: {
-    backgroundColor: "#F0F7FF",
+  infoCard: {
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
     borderRadius: 12,
     padding: 16,
     marginBottom: 24,
   },
-  benefitIcon: {
-    marginBottom: 12,
-  },
-  benefitTitle: {
-    fontSize: 18,
+  infoTitle: {
+    fontSize: 16,
     fontWeight: "600",
-    color: "#007AFF",
+    color: "#1E40AF",
     marginBottom: 8,
   },
-  benefitText: {
+  infoText: {
     fontSize: 14,
-    color: "#1C1C1E",
+    color: "#374151",
     lineHeight: 20,
   },
-  formContainer: {
-    marginBottom: 24,
+  inputContainer: {
+    marginBottom: 16,
   },
-  label: {
-    fontSize: 16,
+  inputLabel: {
+    fontSize: 14,
     fontWeight: "500",
+    color: "#374151",
     marginBottom: 8,
-    color: "#1C1C1E",
   },
   input: {
     borderWidth: 1,
-    borderColor: "#E5E5EA",
+    borderColor: "#D1D5DB",
     borderRadius: 8,
-    padding: 16,
+    padding: 12,
     fontSize: 16,
-    marginBottom: 16,
-    backgroundColor: "#fff",
+    backgroundColor: "#F9FAFB",
   },
   roleContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 16,
+    gap: 8,
   },
   roleButton: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: "#E5E5EA",
-    borderRadius: 8,
     padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
     alignItems: "center",
-    marginHorizontal: 4,
-    backgroundColor: "#fff",
   },
   roleButtonActive: {
     backgroundColor: "#007AFF",
     borderColor: "#007AFF",
   },
-  roleText: {
+  roleButtonInactive: {
+    backgroundColor: "#fff",
+    borderColor: "#D1D5DB",
+  },
+  roleButtonText: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#1C1C1E",
+    textTransform: "capitalize",
   },
-  roleTextActive: {
+  roleButtonTextActive: {
     color: "#fff",
+  },
+  roleButtonTextInactive: {
+    color: "#374151",
   },
   addButton: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 12,
+    marginBottom: 24,
   },
   addButtonText: {
     color: "#007AFF",
-    fontSize: 16,
     fontWeight: "500",
+    fontSize: 14,
     marginLeft: 8,
   },
-  disabledButton: {
-    opacity: 0.5,
-  },
-  disabledText: {
-    color: "#8E8E93",
-  },
-  invitesSection: {
+  listContainer: {
     marginBottom: 24,
   },
-  invitesTitle: {
-    fontSize: 18,
+  listTitle: {
+    fontSize: 16,
     fontWeight: "600",
-    color: "#1C1C1E",
+    color: "#111827",
     marginBottom: 12,
+  },
+  inviteList: {
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    borderRadius: 8,
   },
   inviteItem: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    backgroundColor: "#F9F9F9",
-    borderRadius: 8,
-    marginBottom: 8,
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
   },
   inviteInfo: {
     flex: 1,
   },
   inviteEmail: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "500",
-    color: "#1C1C1E",
+    color: "#111827",
     marginBottom: 4,
   },
-  inviteMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
   inviteRole: {
-    fontSize: 14,
-    color: "#8E8E93",
-    marginRight: 12,
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusPending: {
-    backgroundColor: "#FFD600",
-  },
-  statusAccepted: {
-    backgroundColor: "#34C759",
-  },
-  statusRejected: {
-    backgroundColor: "#FF3B30",
-  },
-  statusText: {
     fontSize: 12,
-    fontWeight: "500",
-    color: "#fff",
+    color: "#6B7280",
+    marginBottom: 2,
+  },
+  inviteStatus: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginBottom: 2,
+  },
+  inviteDate: {
+    fontSize: 12,
+    color: "#6B7280",
+    fontStyle: "italic",
   },
   removeButton: {
-    padding: 8,
+    padding: 4,
   },
-  primaryButton: {
+  disabledButton: {
+    opacity: 0.5,
+  },
+  footer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingTop: 16,
+  },
+  backButton: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    padding: 16,
+    alignItems: "center",
+  },
+  backButtonText: {
+    color: "#374151",
+    fontWeight: "600",
+    fontSize: 16,
+  },
+  continueButton: {
+    flex: 1,
     backgroundColor: "#007AFF",
     borderRadius: 8,
     padding: 16,
     alignItems: "center",
-    margin: 24,
-    marginTop: 0,
   },
-  buttonText: {
+  continueButtonText: {
     color: "#fff",
-    fontSize: 16,
     fontWeight: "600",
-  },
-  loadingText: {
-    marginTop: 12,
     fontSize: 16,
-    color: "#8E8E93",
   },
-  errorText: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#FF3B30",
+  emptyState: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 48,
+  },
+  emptyText: {
+    fontSize: 16,
+    fontWeight: "500",
+    color: "#666",
     marginTop: 16,
     marginBottom: 8,
   },
-  errorSubText: {
+  emptySubText: {
     fontSize: 14,
-    color: "#8E8E93",
+    color: "#999",
     textAlign: "center",
-    marginBottom: 16,
-    paddingHorizontal: 24,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: "#6B7280",
+  },
+  errorText: { 
+    color: "#EF4444", 
+    fontSize: 18, 
+    fontWeight: "600",
+    marginBottom: 8,
+    marginTop: 16,
+  },
+  errorSubText: {
+    color: "#6B7280",
+    fontSize: 14,
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  debugText: {
+    fontSize: 10,
+    color: "#666",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  debugInfo: {
+    fontSize: 10,
+    color: "red",
+    backgroundColor: "#FFF0F0",
+    padding: 4,
+    marginBottom: 8,
   },
   retryButton: {
     backgroundColor: "#007AFF",
     borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
+    padding: 16,
+    minWidth: 120,
+    alignItems: "center",
   },
-  retryButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "500",
+  retryButtonText: { 
+    color: "#fff", 
+    fontSize: 16, 
+    fontWeight: "600" 
   },
 });
 
