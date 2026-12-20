@@ -13,6 +13,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { GET_SCHOOL_BY_ID } from '../graphql/queries';
 import { nasaLog } from '../../auth/nasaLogger';
 import { School } from '../types/School';
+import { schoolPrimaryColor } from './schoolTheme';
 
 const MODULE_TAG = 'THEME_CONTEXT';
 const DEFAULT_PRIMARY = '#3b82f6';
@@ -176,7 +177,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       return defaultTheme;
     }
 
-    const primary = currentSchool.theme || DEFAULT_PRIMARY;
+    const primary = schoolPrimaryColor(currentSchool.theme, DEFAULT_PRIMARY);
     const secondary = DEFAULT_SECONDARY;
 
     nasaLog('DEBUG', MODULE_TAG, 'Calculated theme from current school', {
